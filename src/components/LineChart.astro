@@ -1,0 +1,181 @@
+---
+import { isDemo } from '../data/config';
+
+export interface ChartSeries {
+  name: string;
+  color: string;
+  points: Record<string, [number, number][]>; // period -> [t, v][]
+}
+
+interface Props {
+  title: string;
+  metric: string; // 'Ping' | 'Jitter' ...
+  unit: string;   // 'мс' | '%' | 'Мбит/с'
+  periods: { key: string; label: string }[];
+  series: ChartSeries[];
+  bands?: { good: number; warn: number } | null; // пороги (меньше = лучше)
+  demoNote?: boolean;
+}
+
+const { title, metric, unit, periods, series, bands = null, demoNote = isDemo } = Astro.props;
+const data = JSON.stringify({ metric, unit, periods, series, bands });
+---
+
+<div
+  class="js-chart card p-4"
+  data-json
+>
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <h3 class="text-sm font-bold tracking-tight">{title}</h3>
+    <div class="seg js-chart-seg" role="group" aria-label="Период графика">
+      {periods.map((p, i) => (
+        <button type="button" data-period={p.key} class:list={i === 0 ? 'active' : ''}>{p.label}</button>
+      ))}
+    </div>
+  </div>
+  {demoNote && <p class="text-[11px] text-warn/90 -mt-1 mb-2 flex items-center gap-1.5"><span class="chip chip-demo">Демо</span><span class="text-muted">синтетические данные для примера</span></p>}
+  <div class="js-chart-plot relative" style="height:190px">
+    <div class="skeleton absolute inset-0"></div>
+    <svg class="js-chart-svg absolute inset-0 w-full h-full" preserveAspectRatio="none" aria-label={`${metric}, график по периодам`}></svg>
+  </div>
+  <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2.5 text-[11px] mono text-muted js-chart-legend"></div>
+  <script type="application/json" class="js-chart-json" set:html={data} />
+</div>
+
+<script>
+  const fmtTime = (t: number, period: string) => {
+    const d = new Date(t);
+    if (period === '24h') return String(d.getHours()).padStart(2, '0') + ':00';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return dd + '.' + mm;
+  };
+
+  let tip: HTMLDivElement | null = null;
+  const tooltip = () => {
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'map-tooltip mono';
+      tip.style.minWidth = '150px';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  };
+
+  const draw = (root: HTMLElement, periodKey: string) => {
+    const cfg = JSON.parse(root.querySelector('.js-chart-json')!.textContent!) as {
+      metric: string; unit: string;
+      periods: { key: string; label: string }[];
+      series: { name: string; color: string; points: Record<string, [number, number][]> }[];
+      bands: { good: number; warn: number } | null;
+    };
+
+    const svg = root.querySelector('.js-chart-svg') as SVGSVGElement;
+    const W = 640, H = 190, PL = 42, PR = 10, PT = 12, PB = 24;
+    const iw = W - PL - PR, ih = H - PT - PB;
+
+    const active = cfg.series.filter((s) => s.points[periodKey]?.length);
+    if (!active.length) return;
+
+    let min = Infinity, max = -Infinity;
+    for (const s of active) for (const [, v] of s.points[periodKey]) { if (v < min) min = v; if (v > max) max = v; }
+    let lo = min - (max - min || min * 0.2) * 0.25;
+    let hi = max + (max - min || min * 0.2) * 0.18;
+    if (cfg.bands) { lo = Math.min(lo, cfg.bands.good * 0.75); hi = Math.max(hi, cfg.bands.warn * 1.3); }
+    lo = Math.max(0, lo);
+
+    const X = (t: number, ts: number[]) => PL + (iw * (t - ts[0])) / (ts[ts.length - 1] - ts[0] || 1);
+    const Y = (v: number) => PT + ih - (ih * (v - lo)) / (hi - lo || 1);
+
+    let out = '';
+    // сетка + подписи Y
+    for (let i = 0; i <= 4; i++) {
+      const y = PT + (ih * i) / 4;
+      const v = hi - ((hi - lo) * i) / 4;
+      out += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#1a1f30" stroke-width="0.8" ${i === 4 ? '' : 'stroke-dasharray="3 4"'}/>`;
+      out += `<text x="${PL - 6}" y="${y + 3}" text-anchor="end" fill="#5c6478" font-size="9" class="mono">${Math.round(v)}</text>`;
+    }
+
+    // пороги качества
+    if (cfg.bands) {
+      for (const [v, c] of [[cfg.bands.good, '#00dd80'], [cfg.bands.warn, '#ffb020']] as const) {
+        if (v > lo && v < hi) {
+          const y = Y(v);
+          out += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="${c}" stroke-width="0.8" stroke-dasharray="5 5" opacity="0.35"/>`;
+        }
+      }
+    }
+
+    // серии
+    const ts = active[0].points[periodKey].map((p) => p[0]);
+    for (const s of active) {
+      const pts = s.points[periodKey];
+      const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${X(p[0], ts).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(' ');
+      const area = `${d} L ${X(pts[pts.length - 1][0], ts).toFixed(1)} ${PT + ih} L ${X(pts[0][0], ts).toFixed(1)} ${PT + ih} Z`;
+      if (active.length === 1) {
+        out += `<defs><linearGradient id="g-${root.dataset.id || 'x'}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${s.color}" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="${s.color}" stop-opacity="0.02"/></linearGradient></defs>`;
+        out += `<path d="${area}" fill="url(#g-${root.dataset.id || 'x'})"/>`;
+      }
+      out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+
+    // подписи X
+    const xlabels = periodKey === '24h' ? [0, 6, 12, 18, 23] : periodKey === '7d' ? [0, 7, 14, 21, 27] : [0, 7, 15, 22, 29];
+    for (const i of xlabels) {
+      if (i >= ts.length) continue;
+      out += `<text x="${X(ts[i], ts).toFixed(1)}" y="${H - 7}" fill="#5c6478" font-size="9" text-anchor="middle" class="mono">${fmtTime(ts[i], periodKey)}</text>`;
+    }
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = out;
+    root.querySelector('.skeleton')?.remove();
+
+    // легенда
+    root.querySelector('.js-chart-legend')!.innerHTML = active
+      .map((s) => `<span class="flex items-center gap-1.5"><i style="width:14px;height:2px;background:${s.color};display:inline-block;border-radius:2px"></i>${s.name}</span>`)
+      .join('');
+
+    // интерактив: вертикальный курсор + значения
+    svg.onpointermove = (e) => {
+      const r = svg.getBoundingClientRect();
+      const xRel = ((e.clientX - r.left) / r.width) * W;
+      let best = 0, bestD = 1e9;
+      ts.forEach((t, i) => { const d = Math.abs(X(t, ts) - xRel); if (d < bestD) { bestD = d; best = i; } });
+      const rows = active
+        .map((s) => `<tr><td style="color:${s.color};padding:0 8px 0 0">${s.name}</td><td style="text-align:right;font-weight:700">${s.points[periodKey][best][1]} ${cfg.unit}</td></tr>`)
+        .join('');
+      const t = tooltip();
+      t.innerHTML = `<div style="color:#98a0b8;font-size:10px;margin-bottom:3px">${cfg.metric} · ${fmtTime(ts[best], periodKey)}</div><table style="border-collapse:collapse">${rows}</table>`;
+      t.classList.add('on');
+      let px = e.clientX + 14, py = e.clientY + 12;
+      if (px + 170 > innerWidth) px = e.clientX - 184;
+      if (py + t.offsetHeight + 8 > innerHeight) py = e.clientY - t.offsetHeight - 12;
+      t.style.left = px + 'px';
+      t.style.top = py + 'px';
+      svg.innerHTML = out + `<line x1="${X(ts[best], ts).toFixed(1)}" y1="${PT}" x2="${X(ts[best], ts).toFixed(1)}" y2="${PT + ih}" stroke="#38bdf8" stroke-width="0.7" opacity="0.5" stroke-dasharray="2 3"/>` +
+        active.map((s) => {
+          const [tt, vv] = s.points[periodKey][best];
+          return `<circle cx="${X(tt, ts).toFixed(1)}" cy="${Y(vv).toFixed(1)}" r="3" fill="${s.color}" stroke="#0a0b10" stroke-width="1.5"/>`;
+        }).join('');
+    };
+    svg.onpointerleave = () => { tooltip().classList.remove('on'); svg.innerHTML = out; };
+  };
+
+  const charts = document.querySelectorAll<HTMLElement>('.js-chart');
+  charts.forEach((root, i) => {
+    root.dataset.id = String(i);
+    const seg = root.querySelector('.js-chart-seg')!;
+    const buttons = Array.from(seg.querySelectorAll('button'));
+    const init = buttons[0]?.dataset.period || '24h';
+    draw(root, init);
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        buttons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        draw(root, btn.dataset.period || '24h');
+      });
+    }
+  });
+</script>

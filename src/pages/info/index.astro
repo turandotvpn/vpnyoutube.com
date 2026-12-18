@@ -1,0 +1,66 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro';
+
+const materials = [
+  {
+    href: '/info/protocols/',
+    title: 'Протоколы соединения',
+    desc: 'Все протоколы и технологии: WireGuard, AmneziaWG, OpenVPN, IKEv2/IPsec, VLESS, Reality, Trojan, Hysteria2, Shadowsocks, SOCKS5 и другие. Чем отличаются, для чего служат, как ведут себя в сетях с DPI и что это значит для YouTube.',
+    count: '24 материала',
+    badge: 'Техническая база',
+    badgeClass: 'chip-cyan',
+  },
+  {
+    href: '/methodology/',
+    title: 'Методология измерений',
+    desc: 'Типы измерительных проб (Browser, VPN, Regional, Community), определения показателей (Ping, Jitter, Packet Loss, DNS, TLS, HTTP), пороги качества и правила честности данных.',
+    count: '5 разделов',
+    badge: 'Прозрачность',
+    badgeClass: 'chip-good',
+  },
+  {
+    href: '/#choose-heading',
+    title: 'Какой VPN выбрать',
+    desc: 'Три сценария использования — обычный просмотр, Full HD/4K и максимальная стабильность — с пороговыми значениями метрик вместо рекламных обещаний.',
+    count: '3 сценария',
+    badge: 'Рекомендации',
+    badgeClass: 'chip',
+  },
+  {
+    href: '/vpn/turandot/',
+    title: 'Turandot — бесплатный VPN проекта',
+    desc: 'Наш собственный сервис: полностью бесплатный доступ, авто-выбор сервера, маршрутизация по сайтам и приложениям. Измеряется на общих основаниях вместе со всеми.',
+    count: 'страница сервиса',
+    badge: 'Наш проект',
+    badgeClass: 'chip-good',
+  },
+];
+---
+
+<PageLayout
+  title="Информация — технические базы знаний о VPN, протоколах и измерениях | VPNYouTube"
+  description="Техническая база знаний VPNYouTube: энциклопедия протоколов соединения, методология измерений, пороги качества и принципы честности данных."
+>
+  <section class="pt-10 pb-6">
+    <p class="text-[11px] mono text-dim mb-2">БАЗА ЗНАНИЙ</p>
+    <h1 class="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em]">Информация</h1>
+    <p class="mt-3 text-[14px] text-muted max-w-2xl leading-relaxed">
+      Технические материалы о том, как работают VPN и прокси, как мы измеряем
+      качество соединения и как читать показатели на этом сайте.
+    </p>
+  </section>
+
+  <div class="grid gap-3 sm:grid-cols-2 mb-10">
+    {materials.map((m) => (
+      <a href={m.href} class="card p-4 group hover:border-cyan/40 transition-colors flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class:list={['chip !text-[9.5px]', m.badgeClass]}>{m.badge}</span>
+          <span class="text-[10px] mono text-dim">{m.count}</span>
+        </div>
+        <h2 class="text-[16px] font-bold group-hover:text-cyan transition-colors">{m.title}</h2>
+        <p class="text-[12.5px] text-muted mt-1.5 leading-relaxed">{m.desc}</p>
+        <p class="text-[12px] mono text-cyan mt-auto pt-3">Читать →</p>
+      </a>
+    ))}
+  </div>
+</PageLayout>

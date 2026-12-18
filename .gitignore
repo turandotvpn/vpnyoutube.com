@@ -1,0 +1,53 @@
+# --- зависимости ---
+node_modules/
+.pnpm-store/
+
+# --- сборка и кеши ---
+dist/
+.astro/
+*.tsbuildinfo
+
+# --- секреты и приватные данные (никогда не коммитим) ---
+.env
+.env.*
+!.env.example
+.deploy.env
+.deploy.env.*
+!.deploy.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.ssh/
+secrets/
+credentials*.json
+
+# --- локальные конфиги и заметки ---
+deploy.local.*
+*.local.md
+
+# --- логи и отчёты ---
+*.log
+npm-debug.log*
+lighthouse*.json
+
+# --- артефакты браузерных проверок ---
+shots/
+screenshots/
+playwright-report/
+test-results/
+
+# --- ОС и редакторы ---
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

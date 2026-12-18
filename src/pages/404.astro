@@ -1,0 +1,15 @@
+---
+import PageLayout from '../layouts/PageLayout.astro';
+---
+
+<PageLayout title="404 — страница не найдена | VPNYouTube" noindex={true}>
+  <section class="pt-24 pb-24 text-center">
+    <p class="mono text-[11px] text-dim tracking-widest mb-4">ERROR / 404</p>
+    <h1 class="text-[56px] font-extrabold tracking-tighter leading-none">404</h1>
+    <p class="text-[15px] text-muted mt-3 mb-7">Страница не найдена. Возможно, измерения по этому адресу ещё не ведутся.</p>
+    <div class="flex flex-wrap gap-2 justify-center">
+      <a href="/" class="card px-5 py-2.5 text-[13px] font-semibold hover:border-cyan/50 transition-colors">На главную</a>
+      <a href="/vpn/" class="card px-5 py-2.5 text-[13px] font-semibold hover:border-cyan/50 transition-colors">Каталог VPN</a>
+    </div>
+  </section>
+</PageLayout>

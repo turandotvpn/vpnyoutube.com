@@ -1,0 +1,177 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro';
+import DataBanner from '../../components/DataBanner.astro';
+import { services, demoMeasuredSlugs } from '../../data/providers';
+import { partnerBySlug } from '../../data/partners';
+import { demoServiceSummary, pingQuality, measuredSlugs } from '../../data/demo';
+import { isDemo } from '../../data/config';
+
+interface CardData {
+  slug: string;
+  name: string;
+  domains: string[];
+  category: string;
+  connectionType: string;
+  priceFrom: string;
+  tariffs: number;
+  free: boolean;
+  measured: boolean;
+  ping: number | null;
+  score: number | null;
+  partner: boolean;
+}
+
+const cards: CardData[] = services
+  // Закрепление в начале каталога — редакционное/рекламное размещение,
+  // НЕ позиция в рейтинге измерений (рейтинг строится отдельно).
+  .sort((a, b) => {
+    const rank = (s: typeof a) => (partnerBySlug[s.slug]?.own ? 2 : partnerBySlug[s.slug] ? 1 : 0);
+    return rank(b) - rank(a);
+  })
+  .map((s) => {
+  const measured = measuredSlugs.includes(s.slug);
+  const m = measured ? demoServiceSummary(s.slug) : null;
+  return {
+    slug: s.slug,
+    name: s.name,
+    domains: s.domains,
+    category: s.category,
+    connectionType: s.connectionType,
+    priceFrom: s.priceFrom,
+    tariffs: s.tariffs.length,
+    free: s.hasFreeTier,
+    measured,
+    ping: m ? m.ping : null,
+    score: m ? m.score : null,
+    partner: !!partnerBySlug[s.slug],
+  };
+});
+---
+
+<PageLayout
+  title="Каталог VPN-сервисов — 24 сервиса, цены и измерения | VPNYouTube"
+  description="Полный каталог VPN и прокси-сервисов для YouTube: цены с официальных страниц тарифов, категории, наличие бесплатных тарифов и результаты измерений качества соединения."
+>
+  <section class="pt-10 pb-6">
+    <p class="text-[11px] mono text-dim mb-2">КАТАЛОГ · {services.length} БРЕНДОВ / {services.reduce((a, s) => a + s.sources.length, 0)} ИСТОЧНИКОВ ЦЕН</p>
+    <h1 class="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em]">VPN-сервисы</h1>
+    <p class="mt-3 text-[14px] text-muted max-w-2xl leading-relaxed">
+      Справочник сервисов с ценами, взятыми с официальных страниц тарифов (ноябрь 2026).
+      Наличие в каталоге <span class="text-txt font-semibold">не означает</span>, что сервис
+      протестирован или хорошо работает. Один бренд может объединять несколько доменов.
+    </p>
+  </section>
+
+  <div class="mb-6">
+    <DataBanner compact />
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 mb-5">
+    <div class="seg" id="cat-filter" role="group" aria-label="Фильтр каталога">
+      <button type="button" data-filter="all" class="active">Все <span class="text-dim">{services.length}</span></button>
+      <button type="button" data-filter="measured">С измерениями <span class="text-dim">{measuredSlugs.length}</span></button>
+      <button type="button" data-filter="vpn">VPN</button>
+      <button type="button" data-filter="proxy">Proxy</button>
+      <button type="button" data-filter="free">Бесплатные</button>
+    </div>
+    <label class="relative ml-auto">
+      <span class="sr-only">Поиск по каталогу</span>
+      <input
+        type="search"
+        id="cat-search"
+        placeholder="Поиск сервиса или домена…"
+        class="w-56 bg-surface border border-line rounded-lg px-3.5 py-2 text-[13px] placeholder:text-dim outline-none focus:border-cyan/50"
+      />
+    </label>
+  </div>
+
+  <div id="cat-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-8">
+    {cards.map((c) => (
+      <a href={`/vpn/${c.slug}/`} class:list={['card p-4 group hover:border-cyan/40 transition-colors', c.partner && 'border-warn/25']} data-name={c.name.toLowerCase()} data-domains={c.domains.join(' ').toLowerCase()} data-category={c.category} data-measured={c.measured} data-free={c.free}>
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div class:list={['grid h-9 w-9 place-items-center rounded-lg bg-surface2 text-[13px] font-extrabold shrink-0 group-hover:text-yt transition-colors', c.partner ? (partnerBySlug[c.slug]?.own ? 'text-good' : 'text-warn') : 'text-cyan']}>
+            {c.name.slice(0, 2).toUpperCase()}
+          </div>
+          <div class="flex flex-wrap gap-1 justify-end">
+            {c.partner && (partnerBySlug[c.slug]?.own
+              ? <span class="chip chip-good !text-[9px] !px-1.5 !py-0">Наш проект</span>
+              : <span class="chip chip-demo !text-[9px] !px-1.5 !py-0 border-warn/30 text-warn">Партнёр · реклама</span>)}
+            <span class="chip !text-[9px] !px-1.5 !py-0">{c.category}</span>
+            {c.free && <span class="chip chip-good !text-[9px] !px-1.5 !py-0">Free</span>}
+          </div>
+        </div>
+        <h2 class="text-[15px] font-bold group-hover:text-cyan transition-colors">{c.name}</h2>
+        <p class="mono text-[10.5px] text-dim mt-0.5 truncate">{c.domains.join(' · ')}</p>
+
+        {c.measured ? (
+          <div class="flex items-center gap-2 mt-3 text-[12px]">
+            <span class="conn-dot" class:list={[pingQuality(c.ping)]}></span>
+            <span class="mono">Ping {c.ping} мс</span>
+            <span class="text-dim">·</span>
+            <span class="text-muted">рейтинг {c.score}/100</span>
+            <span class="chip chip-demo !text-[9px] !px-1.5 !py-0">Тест</span>
+          </div>
+        ) : (
+          <p class="text-[12px] text-dim mt-3 flex items-center gap-1.5">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5"/></svg>
+            Измерений нет — только справочник
+          </p>
+        )}
+
+        <div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-line/70">
+          <p class="text-[11.5px] text-muted">{c.priceFrom}</p>
+          <p class="text-[10.5px] mono text-dim">{c.tariffs} тариф(ов)</p>
+        </div>
+      </a>
+    ))}
+  </div>
+
+  <p class="text-[11px] text-dim">
+    Тип подключения и заявленные характеристики указываются только если они есть на официальной
+    странице тарифов. Остальное — «Нет данных».
+  </p>
+</PageLayout>
+
+<script>
+  const grid = document.getElementById('cat-grid');
+  if (grid) {
+    const cards = Array.from(grid.children) as HTMLElement[];
+    const filterBtns = document.querySelectorAll('#cat-filter button');
+    const search = document.getElementById('cat-search') as HTMLInputElement;
+
+    const apply = () => {
+      const f = (document.querySelector('#cat-filter button.active') as HTMLElement).dataset.filter;
+      const q = search.value.trim().toLowerCase();
+      cards.forEach((c) => {
+        const okFilter =
+          f === 'all' ||
+          (f === 'measured' && c.dataset.measured === 'true') ||
+          (f === 'vpn' && c.dataset.category === 'VPN') ||
+          (f === 'proxy' && c.dataset.category === 'Proxy') ||
+          (f === 'free' && c.dataset.free === 'true');
+        const okSearch = !q || c.dataset.name.includes(q) || c.dataset.domains.includes(q);
+        c.style.display = okFilter && okSearch ? '' : 'none';
+      });
+      const visible = cards.filter((c) => c.style.display !== 'none').length;
+      if (!visible) {
+        grid.setAttribute('data-empty', '1');
+        if (!grid.querySelector('.cat-empty')) {
+          const empty = document.createElement('div');
+          empty.className = 'cat-empty card p-8 text-center col-span-full';
+          empty.innerHTML = '<p class="text-sm text-muted mb-1">Ничего не найдено</p><p class="text-xs text-dim">Попробуйте другой запрос или фильтр</p>';
+          grid.appendChild(empty);
+        }
+      } else {
+        grid.removeAttribute('data-empty');
+        grid.querySelector('.cat-empty')?.remove();
+      }
+    };
+
+    filterBtns.forEach((b) => b.addEventListener('click', () => {
+      filterBtns.forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      apply();
+    }));
+    search.addEventListener('input', apply);
+  }
+</script>

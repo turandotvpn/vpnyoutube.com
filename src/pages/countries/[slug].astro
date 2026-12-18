@@ -1,0 +1,142 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro';
+import StatCard from '../../components/StatCard.astro';
+import LineChart from '../../components/LineChart.astro';
+import DataBanner from '../../components/DataBanner.astro';
+import { countries, locationsByCountry, locationById } from '../../data/locations';
+import { demoLocation, demoPingSeries, demoServiceMetrics, pingQuality, jitterQuality, lossQuality, availabilityQuality, qualityLabel } from '../../data/demo';
+import { serviceBySlug, demoMeasuredSlugs } from '../../data/providers';
+import { isDemo } from '../../data/config';
+
+export async function getStaticPaths() {
+  return countries.map((c) => ({ params: { slug: c.slug }, props: { country: c } }));
+}
+
+const { country } = Astro.props;
+const locDefs = locationsByCountry(country.slug);
+const locs = locDefs.map(demoLocation);
+const best = locs.reduce((a, b) => (b.ping < a.ping ? b : a));
+const avg = (f: (l: (typeof locs)[number]) => number) =>
+  Math.round((locs.reduce((s, l) => s + f(l), 0) / locs.length) * 10) / 10;
+
+// Провайдеры, «измеренные» в этой стране: по каждому берём лучшую пробу (мин. Ping)
+const measuredHere = isDemo ? demoMeasuredSlugs : Object.keys(serviceBySlug);
+const providersHere = measuredHere
+  .map((slug) => {
+    const rows = demoServiceMetrics(slug).filter((m) => locDefs.some((l) => l.id === m.locationSlug));
+    if (!rows.length) return null;
+    const m = rows.reduce((a, b) => (b.ping < a.ping ? b : a));
+    return { slug, m, locId: m.locationSlug };
+  })
+  .filter((x): x is { slug: string; m: ReturnType<typeof demoServiceMetrics>[number]; locId: string } => x !== null);
+providersHere.sort((a, b) => a.m.ping - b.m.ping);
+
+const periods = [
+  { key: '24h', label: '24 часа' },
+  { key: '7d', label: '7 дней' },
+  { key: '30d', label: '30 дней' },
+];
+const chartSeries = [
+  {
+    name: `Ping · ${locationById[best.slug]?.cityEn ?? best.city}`,
+    color: '#38bdf8',
+    points: Object.fromEntries(periods.map((p) => [p.key, demoPingSeries('__aggregate__', best.slug, p.key as any).map((pt) => [pt.t, pt.v] as [number, number])])),
+  },
+];
+const numColor: Record<string, string> = { good: 'text-good', warn: 'text-warn', poor: 'text-poor', down: 'text-down' };
+---
+
+<PageLayout
+  title={`${country.name} — качество соединения с YouTube через VPN | VPNYouTube`}
+  description={`${country.name}: показатели качества соединения с YouTube через локации VPN-выхода (${locs.map((l) => l.city).join(', ')}). Ping, Jitter, Packet Loss, скорость и доступность.`}
+>
+  <section class="pt-10 pb-6">
+    <nav class="text-[12px] text-dim mb-4 flex items-center gap-1.5" aria-label="Хлебные крошки">
+      <a href="/" class="hover:text-muted">Мониторинг</a><span>/</span>
+      <a href="/countries/" class="hover:text-muted">Страны</a><span>/</span>
+      <span class="text-muted">{country.name}</span>
+    </nav>
+    <h1 class="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em] flex items-center gap-3">
+      <span class="text-[30px]">{country.flag}</span>{country.name}
+    </h1>
+    <p class="mt-3 text-[14px] text-muted max-w-xl leading-relaxed">
+      Качество соединения с YouTube при выходе в сеть через {country.name.toLowerCase()}:{" "}
+      {locs.map((l) => l.city).join(', ')}.
+    </p>
+  </section>
+
+  <div class="mb-6">
+    <DataBanner compact />
+  </div>
+
+  <section class="mb-6" aria-label="Показатели по стране">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <StatCard label="Лучший Ping" value={String(best.ping)} unit="мс" tone={pingQuality(best.ping) === 'good' ? 'good' : 'warn'} hint={`${best.city}`} />
+      <StatCard label="Средний Ping" value={String(avg((l) => l.ping))} unit="мс" hint={`по ${locs.length} локациям`} />
+      <StatCard label="Jitter (лучший)" value={String(best.jitter)} unit="мс" tone={jitterQuality(best.jitter) === 'good' ? 'good' : 'warn'} hint={qualityLabel[jitterQuality(best.jitter)]} />
+      <StatCard label="Packet Loss (лучший)" value={String(best.loss)} unit="%" tone={lossQuality(best.loss) === 'good' ? 'good' : 'warn'} hint={qualityLabel[lossQuality(best.loss)]} />
+      <StatCard label="Доступность YT" value={String(best.availability)} unit="%" tone={availabilityQuality(best.availability) === 'good' ? 'good' : 'warn'} hint={qualityLabel[availabilityQuality(best.availability)]} />
+    </div>
+  </section>
+
+  <section class="mb-6">
+    <LineChart title="Динамика Ping (лучшая локация)" metric="Ping" unit="мс" periods={periods} series={chartSeries} bands={{ good: 60, warn: 100 }} />
+  </section>
+
+  <section class="mb-6" aria-label="Локации в стране">
+    <h2 class="text-lg font-bold tracking-tight mb-4">Локации</h2>
+    <div class="card overflow-x-auto">
+      <table class="rank-table">
+        <thead><tr>
+          <th>Город</th><th>Тип узла</th><th>Ping</th><th>Jitter</th>
+          <th>Packet Loss</th><th>Скорость</th><th>Доступность YT</th>
+        </tr></thead>
+        <tbody>
+          {locs.sort((a, b) => a.ping - b.ping).map((l) => (
+            <tr>
+              <td class="font-semibold">{l.city}</td>
+              <td class="text-xs text-dim">{l.probe === 'vpn' ? 'VPN-проба' : l.probe === 'regional' ? 'Региональный узел' : 'Сообщество'}</td>
+              <td><span class:list={['conn-dot', pingQuality(l.ping)]}></span> <span class:list={['mono', numColor[pingQuality(l.ping)]]}>{l.ping} мс</span></td>
+              <td class:list={['mono', numColor[jitterQuality(l.jitter)]]}>{l.jitter} мс</td>
+              <td class:list={['mono', numColor[lossQuality(l.loss)]]}>{l.loss}%</td>
+              <td class="mono">{l.speed} Мбит/с</td>
+              <td><span class:list={['conn-dot', availabilityQuality(l.availability)]}></span> <span class="mono">{l.availability}%</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mb-4" aria-label="Сравнение провайдеров в стране">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Сервисы в этой стране</h2>
+    <p class="text-[13px] text-muted mb-4">Сравнение сервисов, подключённых через локации {country.name.toLowerCase()}.</p>
+    {providersHere.length ? (
+      <div class="card overflow-x-auto">
+        <table class="rank-table">
+          <thead><tr>
+            <th>Сервис</th><th>Локация</th><th>Ping</th><th>Jitter</th>
+            <th>Packet Loss</th><th>Скорость</th><th>Доступность YT</th>
+          </tr></thead>
+          <tbody>
+            {providersHere.map(({ slug, m, locId }) => (
+              <tr>
+                <td><a href={`/vpn/${slug}/`} class="font-semibold hover:text-cyan">{serviceBySlug[slug].name}</a></td>
+                <td class="text-muted">{locationById[locId].cityEn}</td>
+                <td><span class:list={['conn-dot', pingQuality(m.ping)]}></span> <span class:list={['mono', numColor[pingQuality(m.ping)]]}>{m.ping} мс</span></td>
+                <td class:list={['mono', numColor[jitterQuality(m.jitter)]]}>{m.jitter} мс</td>
+                <td class:list={['mono', numColor[lossQuality(m.loss)]]}>{m.loss}%</td>
+                <td class="mono">{m.speed} Мбит/с</td>
+                <td><span class:list={['conn-dot', availabilityQuality(m.availability)]}></span> <span class="mono">{m.availability}%</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <div class="card p-8 text-center">
+        <p class="text-sm text-muted">В этой стране пока нет демо-измерений по сервисам</p>
+      </div>
+    )}
+  </section>
+</PageLayout>

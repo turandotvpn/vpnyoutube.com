@@ -1,0 +1,67 @@
+---
+import { partners } from '../data/partners';
+import { serviceBySlug } from '../data/providers';
+
+interface Props {
+  variant?: 'full' | 'compact';
+}
+
+const { variant = 'full' } = Astro.props;
+---
+
+<section aria-label="Проекты и партнёры — рекламный блок" class={variant === 'compact' ? '' : 'mb-12'}>
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <div class="flex items-center gap-2">
+      <h2 class="text-[13px] font-bold uppercase tracking-[0.12em] text-dim">Наши проекты и партнёры</h2>
+      <span class="chip !text-[9px] !px-1.5 !py-0.5 border-warn/30 text-warn">Реклама</span>
+    </div>
+    <p class="text-[10.5px] text-dim">позиции в рейтинге измерений не зависят от партнёрства</p>
+  </div>
+
+  <div class:list={['grid gap-3', variant === 'full' ? 'sm:grid-cols-2' : 'sm:grid-cols-2']}>
+    {partners.map((p) => {
+      const svc = serviceBySlug[p.slug];
+      const own = !!p.own;
+      return (
+        <div class:list={['card p-4 relative overflow-hidden flex flex-col gap-3 transition-colors', own ? 'border-good/25 hover:border-good/45' : 'border-warn/15 hover:border-warn/35']}>
+          <span class:list={['absolute left-0 top-0 h-full w-[3px]', own ? 'bg-good/70' : 'bg-warn/60']}></span>
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class:list={['grid h-9 w-9 place-items-center rounded-lg bg-surface2 text-[13px] font-extrabold shrink-0', own ? 'text-good' : 'text-warn']}>
+                {svc.name.slice(0, 2).toUpperCase()}
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-[15px] font-bold leading-tight truncate">{svc.name}</h3>
+                <p class="mono text-[10px] text-dim mt-0.5 truncate">{svc.domains.join(' · ')}</p>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1 items-end shrink-0">
+              {own && <span class="chip chip-good !text-[9px] !px-1.5 !py-0">Наш проект</span>}
+              <a href={`/vpn/${p.slug}/`} class="chip !text-[9px] hover:text-txt">обзор →</a>
+            </div>
+          </div>
+
+          <p class="text-[12px] text-muted leading-relaxed">{p.tagline}</p>
+
+          <div class="flex flex-wrap items-center gap-2.5 mt-auto">
+            <a
+              href={p.affiliateUrl}
+              rel={own ? 'noopener' : 'nofollow sponsored noopener'}
+              target="_blank"
+              class:list={[
+                'inline-flex items-center gap-2 text-[13px] font-bold px-4 py-2 rounded-lg transition-[filter] hover:brightness-110',
+                own ? 'bg-good text-bg' : 'bg-yt text-bg',
+              ]}
+            >
+              {p.ctaLabel}
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13 13 3M6 3h7v7"/></svg>
+            </a>
+            <p class="text-[10px] text-dim leading-snug">
+              {own ? 'продукт сети vpnyoutube' : 'партнёрская ссылка'}<br />{variant === 'full' && !own ? 'проект получает комиссию с переходов' : own ? 'измерения — на общих основаниях' : 'комиссия с переходов'}
+            </p>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+</section>

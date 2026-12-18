@@ -1,0 +1,89 @@
+---
+import { isDemo } from '../data/config';
+import { LAST_MEASURED } from '../data/demo';
+
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const nav = [
+  { href: '/', label: 'Мониторинг' },
+  { href: '/vpn/', label: 'VPN-сервисы' },
+  { href: '/countries/', label: 'Страны' },
+  { href: '/info/', label: 'Информация' },
+  { href: '/methodology/', label: 'Методология' },
+];
+const active = (href: string) => href === '/' ? path === '/' : path.startsWith(href);
+---
+
+<header class="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-xl">
+  <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
+    <a href="/" class="flex items-center gap-2.5 shrink-0" aria-label="VPNYouTube — на главную">
+      <span class="relative grid h-7 w-7 place-items-center rounded-[7px] bg-yt">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="white" aria-hidden="true">
+          <path d="M2 4.2v7.6c0 .8.9 1.3 1.6.9l6.2-3.8c.7-.4.7-1.4 0-1.8L3.6 3.3C2.9 2.9 2 3.4 2 4.2Z"/>
+        </svg>
+      </span>
+      <span class="text-[15px] font-extrabold tracking-tight">
+        VPN<span class="text-yt">YouTube</span>
+      </span>
+    </a>
+
+    <nav class="hidden md:flex items-center gap-0.5 ml-4" aria-label="Основная навигация">
+      {nav.map((item) => (
+        <a
+          href={item.href}
+          class:list={[
+            'px-3 py-1.5 text-[13px] font-semibold rounded-lg transition-colors',
+            active(item.href) ? 'text-txt bg-surface2' : 'text-muted hover:text-txt hover:bg-surface',
+          ]}
+          aria-current={active(item.href) ? 'page' : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
+    </nav>
+
+    <div class="ml-auto flex items-center gap-3">
+      <div class="hidden sm:flex items-center gap-2 text-[11px] mono text-muted" title={isDemo ? 'Демонстрационный набор данных' : `Тестовый прогон: снимок данных от ${LAST_MEASURED.time} МСК. Часы — реальное время.`}>
+        {isDemo ? (
+          <>
+            <span class="pulse-dot bg-warn text-warn"></span>
+            <span>ДЕМО-РЕЖИМ</span>
+            <span class="text-dim">·</span>
+            <span>{LAST_MEASURED.time} МСК</span>
+          </>
+        ) : (
+          <>
+            <span class="pulse-dot bg-good text-good"></span>
+            <span class="text-good font-semibold">ОНЛАЙН</span>
+            <span class="text-dim">·</span>
+            <span id="hdr-clock" aria-label="Текущее время МСК">--:--:--</span>
+            <span class="text-dim">МСК</span>
+          </>
+        )}
+      </div>
+      <details class="relative md:hidden">
+        <summary class="list-none cursor-pointer grid h-8 w-8 place-items-center rounded-lg border border-line text-muted" aria-label="Меню">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+        </summary>
+        <nav class="absolute right-0 top-10 w-52 card p-1.5 shadow-2xl" aria-label="Мобильная навигация">
+          {nav.map((item) => (
+            <a href={item.href} class="block px-3 py-2 text-sm rounded-lg hover:bg-surface2">{item.label}</a>
+          ))}
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  // Живые часы МСК (реальное время; данные — снапшот от времени сборки)
+  const clock = document.getElementById('hdr-clock');
+  if (clock) {
+    const tick = () => {
+      const d = new Date(Date.now() + 3 * 3600e3); // UTC+3
+      clock.textContent = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()]
+        .map((n) => String(n).padStart(2, '0')).join(':');
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+</script>

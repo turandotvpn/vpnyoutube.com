@@ -1,0 +1,303 @@
+---
+import worldDots from '../data/world-dots.json';
+import { demoLocations, pingQuality, qualityLabel } from '../data/demo';
+import { isDemo } from '../data/config';
+import { ORIGIN } from '../data/locations';
+
+interface Props {
+  height?: number;
+}
+
+const W = 720;
+const H = 320;
+const LAT_TOP = 78;
+const LAT_BOTTOM = -58;
+
+const px = (lon: number) => +(((lon + 180) / 360) * W).toFixed(1);
+const py = (lat: number) => +(((LAT_TOP - lat) / (LAT_TOP - LAT_BOTTOM)) * H).toFixed(1);
+
+const colors: Record<string, string> = {
+  good: '#00dd80',
+  warn: '#ffb020',
+  poor: '#ff7a1a',
+  down: '#ff4757',
+  none: '#3f4453',
+};
+
+const markers = demoLocations.map((l) => ({
+  ...l,
+  x: px(l.lon),
+  y: py(l.lat),
+  color: colors[pingQuality(l.ping)],
+  status: qualityLabel[pingQuality(l.ping)],
+}));
+
+const ox = px(ORIGIN.lon);
+const oy = py(ORIGIN.lat);
+
+const arc = (x: number, y: number) => {
+  const mx = (ox + x) / 2;
+  const my = (oy + y) / 2 - Math.abs(x - ox) * 0.18 - 14;
+  return `M ${ox} ${oy} Q ${mx} ${my} ${x} ${y}`;
+};
+
+const probeLabel: Record<string, string> = {
+  vpn: 'VPN-проба',
+  regional: 'Региональный узел',
+  community: 'Измерение сообщества',
+};
+---
+
+<section aria-labelledby="map-heading">
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+    <div>
+      <h2 id="map-heading" class="text-lg font-bold tracking-tight">Карта качества соединения</h2>
+      <p class="text-[13px] text-muted mt-0.5">
+        Локации выхода в YouTube. Цвет точки — качество по выбранной метрике.
+        {isDemo && <span class="chip chip-demo ml-1 !text-[9.5px]">Демо</span>}
+      </p>
+    </div>
+    <div class="seg" id="map-metric" role="group" aria-label="Метрика карты">
+      <button type="button" data-metric="ping" class="active">Ping</button>
+      <button type="button" data-metric="jitter">Jitter</button>
+      <button type="button" data-metric="loss">Packet Loss</button>
+      <button type="button" data-metric="avail">Доступность</button>
+      <button type="button" data-metric="speed">Скорость</button>
+    </div>
+  </div>
+
+  <div class="card overflow-hidden relative">
+    <div class="map-tooltip mono" id="map-tooltip" role="tooltip" aria-label="Сводка по локации мониторинга"></div>
+    <svg
+      viewBox="0 0 720 320"
+      class="block w-full h-auto select-none"
+      id="world-map"
+      aria-label="Интерактивная карта мира с качеством соединения до YouTube по странам"
+      preserveAspectRatio="xMidYMid meet"
+    >
+      <defs>
+        <radialGradient id="map-vignette" cx="50%" cy="40%" r="75%">
+          <stop offset="0%" stop-color="#0e1120"/>
+          <stop offset="100%" stop-color="#0a0b10"/>
+        </radialGradient>
+        <radialGradient id="sweep-grad" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="450">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+          <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.05"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="720" height="320" fill="url(#map-vignette)" rx="0"/>
+
+      <!-- сетка меридианов -->
+      {Array.from({ length: 11 }, (_, i) => i * 72).map((x) => (
+        <line x1={x} y1="0" x2={x} y2="320" stroke="#151a28" stroke-width="0.5" />
+      ))}
+      {Array.from({ length: 5 }, (_, i) => i * 64).map((y) => (
+        <line x1="0" y1={y} x2="720" y2={y} stroke="#151a28" stroke-width="0.5" />
+      ))}
+
+      <!-- континенты: точечная сетка (Natural Earth, public domain) -->
+      <g>
+        {worldDots.dots.map(([x, y]) => (
+          <circle class="map-dot" cx={x} cy={y} r="1.4" />
+        ))}
+      </g>
+
+      <!-- маршруты от точки мониторинга -->
+      <g stroke="#38bdf8" fill="none" stroke-width="0.6" opacity="0.14">
+        {markers.map((m) => (
+          <path d={arc(m.x, m.y)} />
+        ))}
+      </g>
+
+      <!-- радар-развёртка от точки мониторинга (декоративная анимация) -->
+      <g transform={`translate(${ox} ${oy})`} aria-hidden="true">
+        <g class="radar-sweep">
+          <path d="M0 0 L434.7 -116.5 A450 450 0 0 1 434.7 116.5 Z" fill="url(#sweep-grad)"/>
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="10s" repeatCount="indefinite"/>
+        </g>
+      </g>
+
+      <!-- точка мониторинга: Москва -->
+      <g transform={`translate(${ox} ${oy})`}>
+        <circle class="map-origin" r="5" fill="none" stroke="#38bdf8" stroke-width="1"/>
+        <circle r="3" fill="#38bdf8"/>
+        <text x="8" y="3" fill="#7dd3fc" font-size="7.5" font-weight="600" class="mono">MSK</text>
+      </g>
+
+      <!-- локации -->
+      {markers.map((m) => (
+        <g
+          class="map-marker"
+          tabindex="0"
+          role="button"
+          aria-label={`${m.country}, ${m.city}: ping ${m.ping} мс, ${m.status}`}
+          data-country-slug={m.countrySlug}
+          data-country={m.country}
+          data-city={m.cityEn}
+          data-ping={m.ping}
+          data-jitter={m.jitter}
+          data-loss={m.loss}
+          data-avail={m.availability}
+          data-speed={m.speed}
+          data-probe={probeLabel[m.probe]}
+          data-status={m.status}
+          transform={`translate(${m.x} ${m.y})`}
+        >
+          <circle r="9" fill="transparent" data-hit="1"/>
+          <circle r="4.2" fill={m.color} data-fill="1" opacity="0.95"/>
+          <circle r="7.5" fill="none" stroke={m.color} stroke-width="0.7" opacity="0.45" data-ring="1"/>
+        </g>
+      ))}
+    </svg>
+
+    <!-- легенда -->
+    <div class="border-t border-line px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] mono text-muted" id="map-legend">
+      <span class="flex items-center gap-1.5"><i class="conn-dot good"></i>&lt; 60 мс</span>
+      <span class="flex items-center gap-1.5"><i class="conn-dot warn"></i>60–100 мс</span>
+      <span class="flex items-center gap-1.5"><i class="conn-dot poor"></i>100–160 мс</span>
+      <span class="flex items-center gap-1.5"><i class="conn-dot down"></i>&gt; 160 мс</span>
+      <span class="flex items-center gap-1.5 ml-auto text-dim">
+        <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="#38bdf8"/></svg>
+        точка мониторинга: Москва
+      </span>
+    </div>
+  </div>
+  <p class="text-[11px] text-dim mt-2">
+    Наведите курсор на локацию — компактная сводка. Клик — страница страны.
+    Задержка измеряется от точки мониторинга через VPN-выход до YouTube CDN.
+  </p>
+</section>
+
+<script>
+  type Metric = 'ping' | 'jitter' | 'loss' | 'avail' | 'speed';
+
+  const COLORS = { good: '#00dd80', warn: '#ffb020', poor: '#ff7a1a', down: '#ff4757', none: '#3f4453' } as const;
+  const STATUS_RU: Record<string, string> = {
+    good: 'Хорошее соединение', warn: 'Удовлетворительное', poor: 'Плохое соединение',
+    down: 'Соединение недоступно', none: 'Нет данных',
+  };
+
+  const METRICS: Record<Metric, {
+    label: string; unit: string; better: 'low' | 'high';
+    levels: [number, number, number]; legend: [string, string, string, string];
+  }> = {
+    ping: { label: 'Ping', unit: 'ms', better: 'low', levels: [60, 100, 160], legend: ['< 60 мс', '60–100 мс', '100–160 мс', '> 160 мс'] },
+    jitter: { label: 'Jitter', unit: 'ms', better: 'low', levels: [5, 10, 20], legend: ['< 5 мс', '5–10 мс', '10–20 мс', '> 20 мс'] },
+    loss: { label: 'Packet Loss', unit: '%', better: 'low', levels: [0.5, 2, 5], legend: ['< 0.5%', '0.5–2%', '2–5%', '> 5%'] },
+    avail: { label: 'Доступность YouTube', unit: '%', better: 'high', levels: [98, 90, 75], legend: ['≥ 98%', '90–98%', '75–90%', '< 75%'] },
+    speed: { label: 'Скорость', unit: 'Mbps', better: 'high', levels: [50, 25, 10], legend: ['≥ 50 Мбит/с', '25–50 Мбит/с', '10–25 Мбит/с', '< 10 Мбит/с'] },
+  };
+
+  function quality(m: Metric, v: number): keyof typeof COLORS {
+    const [a, b, c] = METRICS[m].levels;
+    const { better } = METRICS[m];
+    if (better === 'low') return v < a ? 'good' : v < b ? 'warn' : v < c ? 'poor' : 'down';
+    return v >= a ? 'good' : v >= b ? 'warn' : v >= c ? 'poor' : 'down';
+  }
+
+  const svg = document.getElementById('world-map') as SVGSVGElement | null;
+  if (svg) {
+    const tooltip = document.getElementById('map-tooltip')!;
+    const markers = Array.from(svg.querySelectorAll<SVGGElement>('.map-marker'));
+    const seg = document.getElementById('map-metric')!;
+    const buttons = Array.from(seg.querySelectorAll('button'));
+    const legend = document.getElementById('map-legend')!;
+    let current: Metric = 'ping';
+
+    const renderLegend = () => {
+      const conf = METRICS[current];
+      legend.innerHTML = ['good', 'warn', 'poor', 'down']
+        .map((q, i) => `<span class="flex items-center gap-1.5"><i class="conn-dot ${q}"></i>${conf.legend[i]}</span>`)
+        .join('') +
+        `<span class="flex items-center gap-1.5 ml-auto text-dim">
+          <svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="#38bdf8"/></svg>
+          точка мониторинга: Москва
+        </span>`;
+    };
+
+    function repaint() {
+      const conf = METRICS[current];
+      for (const g of markers) {
+        const v = parseFloat((g.dataset as any)[current]);
+        const q = quality(current, v);
+        const c = COLORS[q];
+        (g.querySelector('[data-fill]') as SVGCircleElement).setAttribute('fill', c);
+        (g.querySelector('[data-ring]') as SVGCircleElement).setAttribute('stroke', c);
+        g.setAttribute('aria-label', `${g.dataset.country}, ${g.dataset.city}: ${conf.label} ${v} ${conf.unit}, ${STATUS_RU[q]}`);
+      }
+      renderLegend();
+    }
+
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        buttons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        current = btn.dataset.metric as Metric;
+        repaint();
+      });
+    }
+
+    // tooltip
+    let visible = false;
+    const showTip = (e: Event) => {
+      const g = (e.target as Element).closest('.map-marker') as SVGGElement | null;
+      if (!g) return hideTip();
+      const d = g.dataset;
+      const v = parseFloat((d as any)[current]);
+      const q = quality(current, v);
+      const key = (d as any)[current];
+      tooltip.innerHTML = `
+        <div style="color:#98a0b8;font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px">${d.probe}</div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:1px">${d.country} · ${d.city}</div>
+        <table style="margin-top:6px;border-collapse:collapse;width:100%">
+          <tr><td style="color:#5c6478;padding:1px 8px 1px 0">Ping</td><td style="text-align:right">${d.ping} ms</td></tr>
+          <tr><td style="color:#5c6478;padding:1px 8px 1px 0">Jitter</td><td style="text-align:right">${d.jitter} ms</td></tr>
+          <tr><td style="color:#5c6478;padding:1px 8px 1px 0">Packet Loss</td><td style="text-align:right">${d.loss}%</td></tr>
+          <tr><td style="color:#5c6478;padding:1px 8px 1px 0">Доступность</td><td style="text-align:right">${d.avail}%</td></tr>
+          <tr><td style="color:#5c6478;padding:1px 8px 1px 0">Скорость</td><td style="text-align:right">${d.speed} Мбит/с</td></tr>
+        </table>
+        <div style="margin-top:7px;padding-top:6px;border-top:1px solid #22263a;color:${COLORS[q]};font-weight:600">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:99px;background:${COLORS[q]};margin-right:6px"></span>${STATUS_RU[q]}
+        </div>
+        <div style="margin-top:4px;color:#5c6478;font-size:10px">клик — страница страны</div>`;
+      void key;
+      tooltip.classList.add('on');
+      visible = true;
+    };
+    const moveTip = (e: MouseEvent) => {
+      if (!visible) return;
+      const pad = 14;
+      let x = e.clientX + pad, y = e.clientY + pad;
+      const r = tooltip.getBoundingClientRect();
+      if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+      if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    };
+    const hideTip = () => {
+      tooltip.classList.remove('on');
+      visible = false;
+    };
+
+    svg.addEventListener('pointerover', showTip);
+    svg.addEventListener('pointerout', (e) => {
+      if ((e.target as Element).closest('.map-marker')) hideTip();
+    });
+    svg.addEventListener('pointermove', moveTip);
+
+    for (const g of markers) {
+      g.addEventListener('click', () => {
+        const slug = g.dataset.countrySlug || '';
+        if (slug) location.href = '/countries/' + slug + '/';
+      });
+      g.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const slug = g.dataset.countrySlug || '';
+          if (slug) location.href = '/countries/' + slug + '/';
+        }
+      });
+    }
+  }
+</script>

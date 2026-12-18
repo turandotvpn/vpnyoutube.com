@@ -1,0 +1,115 @@
+---
+import { services } from '../data/providers';
+import { measuredSlugs, demoServiceSummary, pingQuality, availabilityQuality } from '../data/demo';
+import { isDemo } from '../data/config';
+
+/**
+ * Сравнение бесплатных вариантов.
+ * Сортировка честная: полностью бесплатные — первыми (цена 0 ₽),
+ * далее freemium/пробные — по измеренному рейтингу (тестовый прогон).
+ */
+
+interface FreeRow {
+  slug: string;
+  name: string;
+  what: string;
+  limits: string;
+  measured: boolean;
+  ping: number | null;
+  availability: number | null;
+  score: number | null;
+  fullyFree: boolean;
+}
+
+const FREE_INFO: Record<string, { what: string; limits: string }> = {
+  turandot: { what: 'Всё приложение, без лимита функций', limits: 'заявлено владельцем: без оплаты, до 30 устройств, маршрутизация' },
+  'proton-vpn': { what: 'Proton VPN Free — постоянный бесплатный тариф', limits: 'без лимита трафика, 1 устройство, мало стран' },
+  zoogvpn: { what: 'Бесплатный план', limits: '10 ГБ/мес, 3 локации, 1 устройство' },
+  'planet-vpn': { what: 'Free-тариф', limits: 'ограниченный трафик и локации (по данным страницы тарифов)' },
+  vlesswb: { what: 'Пробный период — 1 день', limits: '0 ₽ за первые сутки, далее от 50 ₽' },
+  easyvpn: { what: 'Пробный период — 7 дней', limits: '0 ₽, без карты, далее от 199 ₽/мес' },
+  'knot-vpn': { what: 'Пробный период — 3 дня', limits: '0 ₽ без карты, далее от 120 ₽/мес' },
+  'connecta-vpn': { what: 'Пробный период — 7 дней', limits: '0 ₽, далее от 180 ₽/мес' },
+};
+
+const rows: FreeRow[] = services
+  .filter((s) => s.hasFreeTier && FREE_INFO[s.slug])
+  .map((s) => {
+    const measured = measuredSlugs.includes(s.slug);
+    const m = measured ? demoServiceSummary(s.slug) : null;
+    return {
+      slug: s.slug,
+      name: s.name,
+      what: FREE_INFO[s.slug].what,
+      limits: FREE_INFO[s.slug].limits,
+      measured,
+      ping: m ? m.ping : null,
+      availability: m ? m.availability : null,
+      score: m ? m.score : null,
+      fullyFree: s.priceNormRub === 0,
+    };
+  })
+  .sort((a, b) => {
+    if (a.fullyFree !== b.fullyFree) return a.fullyFree ? -1 : 1; // полностью бесплатные — сверху
+    return (b.score ?? 0) - (a.score ?? 0);                      // далее — по измеренному рейтингу
+  });
+
+const numColor: Record<string, string> = { good: 'text-good', warn: 'text-warn', poor: 'text-poor', down: 'text-down' };
+---
+
+<section class="mb-12" aria-labelledby="free-heading">
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+    <div>
+      <h2 id="free-heading" class="text-lg font-bold tracking-tight">Бесплатные VPN для YouTube</h2>
+      <p class="text-[13px] text-muted mt-0.5 max-w-2xl">
+        Полностью бесплатные — вверху списка, далее пробные и freemium-тарифы
+        (сортировка по измеренному рейтингу).
+      </p>
+    </div>
+    {isDemo && <span class="chip chip-demo">Демо</span>}
+  </div>
+
+  <div class="card overflow-x-auto">
+    <table class="rank-table">
+      <thead><tr>
+        <th>#</th><th>Сервис</th><th>Что бесплатно</th><th>Ограничения</th>
+        <th>Ping (тест)</th><th>Доступность YT</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr>
+            <td class="mono text-dim">{String(i + 1).padStart(2, '0')}</td>
+            <td>
+              <a href={`/vpn/${r.slug}/`} class="flex items-center gap-2 font-semibold hover:text-cyan">
+                {r.name}
+                {r.fullyFree && <span class="chip chip-good !text-[9px] !px-1.5 !py-0">0 ₽</span>}
+              </a>
+            </td>
+            <td class="text-muted text-xs whitespace-normal max-w-[220px]">{r.what}</td>
+            <td class="text-dim text-xs whitespace-normal max-w-[240px]">{r.limits}</td>
+            <td>
+              {r.measured ? (
+                <span class="inline-flex items-center gap-1.5">
+                  <i class:list={['conn-dot', pingQuality(r.ping)]}></i>
+                  <span class:list={['mono', numColor[pingQuality(r.ping)]]}>{r.ping} мс</span>
+                </span>
+              ) : <span class="text-dim text-xs">нет данных</span>}
+            </td>
+            <td>
+              {r.measured ? (
+                <span class="inline-flex items-center gap-1.5">
+                  <i class:list={['conn-dot', availabilityQuality(r.availability)]}></i>
+                  <span class="mono">{r.availability}%</span>
+                </span>
+              ) : <span class="text-dim text-xs">нет данных</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-[11px] text-dim mt-2">
+    Условия бесплатности — со страниц тарифов провайдеров и заявлений владельцев (декабрь 2026),
+    могут меняться. «Полностью бесплатный» — по заявлению владельца сервиса.
+  </p>
+</section>

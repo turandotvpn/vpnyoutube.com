@@ -1,0 +1,234 @@
+---
+import PageLayout from '../layouts/PageLayout.astro';
+import { isDemo } from '../data/config';
+
+const dataSchema = `{
+  "measurement": {
+    "probeId": "vpn-probe-de-fra-01",   // измерительный узел
+    "probeType": "vpn | browser | regional | community",
+    "provider": "amnezia",               // slug из каталога
+    "locationId": "de-fra",              // локация выхода
+    "timestamp": "2026-11-11T09:40:00Z",
+    "metrics": {
+      "icmpPingMs": 48,      // может отсутствовать: ICMP блокируется
+      "tcpConnectMs": 61,    // отдельный показатель
+      "dnsLookupMs": 14,     // отдельный показатель
+      "tlsHandshakeMs": 89,  // отдельный показатель
+      "httpResponseMs": 152, // включает предыдущие этапы
+      "jitterMs": 4.2,
+      "packetLossPct": 0.3,
+      "downloadMbps": 57,    // только если проба качает сегменты
+      "videoStartMs": 812,   // только если проба запускает плеер
+      "youtubeAvailable": true
+    },
+    "isDemo": true                       // всегда видно в данных
+  }
+}`;
+
+const sections = [
+  { id: 'probes', title: 'Типы измерений' },
+  { id: 'metrics', title: 'Показатели' },
+  { id: 'thresholds', title: 'Пороги качества' },
+  { id: 'honesty', title: 'Честность данных' },
+  { id: 'architecture', title: 'Архитектура данных' },
+];
+
+const metrics = [
+  {
+    term: 'ICMP Ping',
+    def: 'Время кругового пути ICMP-пакета. Может быть заблокирован промежуточными узлами или провайдером, поэтому отсутствие ответа ≠ недоступность сервиса.',
+  },
+  {
+    term: 'TCP Connect Time',
+    def: 'Время установки TCP-соединения с портом сервера. Не равен ICMP Ping: включает обработку SYN/SYN-ACK/ACK.',
+  },
+  {
+    term: 'DNS Lookup Time',
+    def: 'Время разрешения домена в IP-адрес. Отдельный показатель: зависит от резолвера, а не от маршрута до YouTube.',
+  },
+  {
+    term: 'TLS Handshake Time',
+    def: 'Время установки защищённого соединения. Включает TCP-фазу и обмен сертификатами.',
+  },
+  {
+    term: 'HTTP Response Time',
+    def: 'Полное время до первого байта ответа HTTP. Накладывает все предыдущие этапы.',
+  },
+  {
+    term: 'Jitter',
+    def: 'Разброс задержки между последовательными измерениями. Высокий Jitter — рывки и буферизация видео, даже при низком среднем Ping.',
+  },
+  {
+    term: 'Packet Loss',
+    def: 'Доля потерянных пакетов. Потери > 2–3% заметно портят стриминг: TCP-ретрансмиссии замедляют загрузку сегментов.',
+  },
+  {
+    term: 'Скорость видео (Mbps)',
+    def: 'Скорость фактической загрузки видеосегментов с CDN YouTube. Не равна speedtest-скорости и требует отдельного теста.',
+  },
+  {
+    term: 'Доступность YouTube',
+    def: 'Доля успешных проб за период: сайт отвечает И плеер запускает видео. Не смешивается с DNS- или TLS-проверками.',
+  },
+];
+
+const probes = [
+  {
+    icon: 'browser',
+    name: 'Browser Probe',
+    desc: 'Браузер пользователя измеряет доступность и задержку Google/YouTube из его текущей сети. Показывает состояние без VPN.',
+    note: 'Не может измерить качество чужого VPN-подключения.',
+  },
+  {
+    icon: 'vpn',
+    name: 'VPN Probe',
+    desc: 'Тестовый агент подключается через конкретный VPN или прокси и выполняет измерения: TCP, TLS, HTTP, загрузку видеосегментов.',
+    note: 'Единственный способ честно измерить качество конкретного сервиса.',
+  },
+  {
+    icon: 'regional',
+    name: 'Regional Probe',
+    desc: 'Независимые измерительные узлы в разных странах. Дают базовую картину по регионам без привязки к провайдеру.',
+    note: 'Показывают качество маршрутов, а не конкретного VPN.',
+  },
+  {
+    icon: 'community',
+    name: 'Community Measurements',
+    desc: 'Добровольные результаты пользователей. Усредняются, выбросы отфильтровываются.',
+    note: 'Могут смещаться: у пользователей разные провайдеры и устройства.',
+  },
+];
+---
+
+<PageLayout
+  title="Методология — как VPNYouTube измеряет качество соединения с YouTube"
+  description="Как проводятся измерения: типы проб, определения Ping, Jitter, Packet Loss, TLS, DNS, пороги качества и правила честности данных. Почему мы не выдаём задержку сервера за качество VPN."
+>
+  <section class="pt-10 pb-6">
+    <p class="text-[11px] mono text-dim mb-2">ПРОЗРАЧНОСТЬ</p>
+    <h1 class="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em] max-w-2xl">Методология измерений</h1>
+    <p class="mt-3 text-[14px] text-muted max-w-2xl leading-relaxed">
+      Главная проблема VPN-обещаний — их невозможно проверить. Мы измеряем и показываем
+      сырые сетевые показатели. Эта страница объясняет, что именно мы меряем,
+      а что принципиально не выдаём за измерение.
+    </p>
+  </section>
+
+  <nav class="card p-4 mb-8 flex flex-wrap gap-x-6 gap-y-2 text-[13px]" aria-label="Содержание">
+    {sections.map((s) => (
+      <a href={`#${s.id}`} class="text-muted hover:text-cyan"># {s.title}</a>
+    ))}
+    <a href="/info/protocols/" class="link ml-auto">Энциклопедия протоколов соединения →</a>
+  </nav>
+
+  <!-- Типы измерений -->
+  <section id="probes" class="mb-10 scroll-mt-20">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Типы измерений</h2>
+    <p class="text-[13px] text-muted mb-4 max-w-2xl">
+      Обычный браузер не может измерить Ping до произвольного VPN-сервера или качество
+      подключения к YouTube через чужой VPN. Поэтому измерения делятся на четыре типа.
+    </p>
+    <div class="grid gap-3 sm:grid-cols-2">
+      {probes.map((p) => (
+        <div class="card p-4">
+          <div class="flex items-center gap-2.5 mb-2">
+            <span class="grid h-7 w-7 place-items-center rounded-lg bg-surface2 border border-line">
+              {p.icon === 'browser' && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#38bdf8" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 6.5h.01M7.5 6.5h.01M10 6.5h.01M5 9.5h6"/></svg>}
+              {p.icon === 'vpn' && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#00dd80" stroke-width="1.5"><path d="M8 2a3 3 0 0 0-3 3v2H4v7h8V7h-1V5a3 3 0 0 0-3-3Zm1.5 5h-3V5a1.5 1.5 0 0 1 3 0v2Z"/></svg>}
+              {p.icon === 'regional' && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#ffb020" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1 3.5 12.5"/></svg>}
+              {p.icon === 'community' && <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#98a0b8" stroke-width="1.5"><circle cx="5.5" cy="5" r="2"/><circle cx="10.5" cy="5" r="2"/><path d="M2 13c0-2 1.5-3.5 3.5-3.5S9 11 9 13M7 13c0-2 1.5-3.5 3.5-3.5S14 11 14 13"/></svg>}
+            </span>
+            <h3 class="text-[15px] font-bold">{p.name}</h3>
+          </div>
+          <p class="text-[13px] text-muted leading-relaxed">{p.desc}</p>
+          <p class="text-[11.5px] text-dim mt-2.5 pt-2.5 border-t border-line/70">↳ {p.note}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Показатели -->
+  <section id="metrics" class="mb-10 scroll-mt-20">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Что означают показатели</h2>
+    <p class="text-[13px] text-muted mb-4">Все определения — с учётом того, что разные измерения не взаимозаменяемы.</p>
+    <div class="card divide-y divide-line/70">
+      {metrics.map((m) => (
+        <div class="p-4 grid sm:grid-cols-[170px_1fr] gap-1.5 sm:gap-4">
+          <h3 class="mono text-[12.5px] text-cyan font-semibold">{m.term}</h3>
+          <p class="text-[13px] text-muted leading-relaxed">{m.def}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Пороги -->
+  <section id="thresholds" class="mb-10 scroll-mt-20">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Пороги качества</h2>
+    <p class="text-[13px] text-muted mb-4">Единые пороги для цветовой индикации на карте и в таблицах.</p>
+    <div class="card overflow-x-auto">
+      <table class="rank-table">
+        <thead><tr><th>Показатель</th><th>🟢 Хорошее</th><th>🟡 Удовлетворительное</th><th>🟠 Плохое</th><th>🔴 Недоступно</th></tr></thead>
+        <tbody class="mono">
+          <tr><td class="font-sans font-semibold">Ping</td><td class="text-good">&lt; 60 мс</td><td class="text-warn">60–100 мс</td><td class="text-poor">100–160 мс</td><td class="text-down">&gt; 160 мс</td></tr>
+          <tr><td class="font-sans font-semibold">Jitter</td><td class="text-good">&lt; 5 мс</td><td class="text-warn">5–10 мс</td><td class="text-poor">10–20 мс</td><td class="text-down">&gt; 20 мс</td></tr>
+          <tr><td class="font-sans font-semibold">Packet Loss</td><td class="text-good">&lt; 0.5%</td><td class="text-warn">0.5–2%</td><td class="text-poor">2–5%</td><td class="text-down">&gt; 5%</td></tr>
+          <tr><td class="font-sans font-semibold">Скорость</td><td class="text-good">≥ 50 Мбит/с</td><td class="text-warn">25–50</td><td class="text-poor">10–25</td><td class="text-down">&lt; 10</td></tr>
+          <tr><td class="font-sans font-semibold">Доступность YT</td><td class="text-good">≥ 98%</td><td class="text-warn">90–98%</td><td class="text-poor">75–90%</td><td class="text-down">&lt; 75%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-[11px] text-dim mt-2">
+      Пороги ориентированы на стриминг: для 4K важнее скорость и потери, для обычного просмотра — Ping и доступность.
+    </p>
+  </section>
+
+  <!-- Честность -->
+  <section id="honesty" class="mb-10 scroll-mt-20">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Честность данных</h2>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div class="card p-4">
+        <h3 class="text-[14px] font-bold mb-2 text-warn">Что мы не делаем</h3>
+        <ul class="text-[13px] text-muted flex flex-col gap-2">
+          <li class="flex gap-2"><span class="text-down">✕</span>Не выдаём задержку от сервера сайта до Google за задержку VPN-подключения пользователя</li>
+          <li class="flex gap-2"><span class="text-down">✕</span>Не смешиваем DNS-, TLS-, HTTP-проверки и реальное воспроизведение видео</li>
+          <li class="flex gap-2"><span class="text-down">✕</span>Не публикуем фиктивные «LIVE»-индикаторы и выдуманные измерения</li>
+          <li class="flex gap-2"><span class="text-down">✕</span>Не считаем наличие сервиса в каталоге рекомендацией</li>
+        </ul>
+      </div>
+      <div class="card p-4">
+        <h3 class="text-[14px] font-bold mb-2 text-good">Что мы делаем</h3>
+        <ul class="text-[13px] text-muted flex flex-col gap-2">
+          <li class="flex gap-2"><span class="text-good">✓</span>Разделяем реальные, демонстрационные и устаревшие измерения</li>
+          <li class="flex gap-2"><span class="text-good">✓</span>Показываем историю за 24 часа / 7 дней / 30 дней, а не лучший замер</li>
+          <li class="flex gap-2"><span class="text-good">✓</span>Указываем источник и дату для каждой цены</li>
+          <li class="flex gap-2"><span class="text-good">✓</span>Отмечаем заявления провайдеров как заявления, а не факты</li>
+          <li class="flex gap-2"><span class="text-good">✓</span>Помечаем партнёрские ссылки как рекламу: они не влияют на измерения и позиции в рейтинге</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card border-warn/25 bg-warn/[0.03] p-4 mt-3">
+      <p class="text-[13px] text-muted leading-relaxed">
+        <span class="chip chip-demo">{isDemo ? 'Демо-режим' : 'Тестовый прогон'}</span>
+        {isDemo
+          ? 'Сервис работает в демо-режиме: все сетевые показатели на сайте — синтетические примеры с явной маркировкой. Цены взяты с официальных страниц тарифов провайдеров (ноябрь 2026), формулировки сохранены. Реальные измерения начнут появляться после подключения проб-агентов.'
+          : 'Сейчас включён полный тестовый прогон: все показатели сгенерированы при сборке сайта, чтобы проверить интерфейс на полном объёме данных (все сервисы × все локации). Это ещё не реальные измерения — при подключении проб-агентов синтетический слой будет заменён автоматически.'}
+      </p>
+    </div>
+  </section>
+
+  <!-- Архитектура -->
+  <section id="architecture" class="mb-8 scroll-mt-20">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Архитектура данных</h2>
+    <p class="text-[13px] text-muted mb-4 max-w-2xl">
+      Схема данных спроектирована под будущие измерительные агенты: интерфейс не придётся
+      переписывать, когда подключатся реальные пробы.
+    </p>
+    <div class="card p-4 overflow-x-auto">
+      <pre class="mono text-[11.5px] leading-relaxed text-muted"><code set:html={dataSchema} /></pre>
+    </div>
+    <p class="text-[11px] text-dim mt-2">
+      Frontend собран на Astro (SSG): максимум логики на клиенте, минимум backend,
+      быстрый первый экран. Каталог и измерения разделены на уровне типов.
+    </p>
+  </section>
+</PageLayout>

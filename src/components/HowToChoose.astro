@@ -1,0 +1,69 @@
+---
+const scenarios = [
+  {
+    title: 'Обычный просмотр',
+    subtitle: '720p, соцсети, новости',
+    accent: '#00dd80',
+    metrics: [
+      { label: 'Ping', value: 'до 120 мс' },
+      { label: 'Jitter', value: 'до 15 мс' },
+      { label: 'Доступность', value: 'от 90%' },
+    ],
+    note: 'Большинство близких к России локаций (Финляндия, Прибалтика) подходят для этого сценария.',
+  },
+  {
+    title: 'Full HD и 4K',
+    subtitle: 'Без буферизации на большом экране',
+    accent: '#38bdf8',
+    metrics: [
+      { label: 'Скорость', value: 'от 25–50 Мбит/с' },
+      { label: 'Packet Loss', value: 'до 1%' },
+      { label: 'Jitter', value: 'до 8 мс' },
+    ],
+    note: 'Смотрите на скорость загрузки видеосегментов CDN, а не только на Ping до сайта.',
+  },
+  {
+    title: 'Максимальная стабильность',
+    subtitle: 'Smart TV, трансляции, долгие сессии',
+    accent: '#ffb020',
+    metrics: [
+      { label: 'Доступность', value: 'от 98%' },
+      { label: 'Jitter', value: 'до 5 мс' },
+      { label: 'Loss', value: 'до 0.5%' },
+    ],
+    note: 'Ориентируйтесь на историю за 7–30 дней, а не на лучший разовый замер.',
+  },
+];
+---
+
+<section aria-labelledby="choose-heading">
+  <h2 id="choose-heading" class="text-lg font-bold tracking-tight mb-1">Какой VPN выбрать для YouTube?</h2>
+  <p class="text-[13px] text-muted mb-4">Три сценария. Рекомендации по порогам измерений, а не по рекламным обещаниям.</p>
+
+  <div class="grid gap-3 sm:grid-cols-3">
+    {scenarios.map((s, i) => (
+      <div class="card p-4 relative overflow-hidden">
+        <span class="absolute left-0 top-0 h-full w-[3px]" style={`background:${s.accent}`}></span>
+        <p class="text-[10.5px] mono text-dim mb-1">0{i + 1} / СЦЕНАРИЙ</p>
+        <h3 class="text-[15px] font-bold">{s.title}</h3>
+        <p class="text-[11.5px] text-muted mt-0.5 mb-3">{s.subtitle}</p>
+        <div class="flex flex-col gap-1.5">
+          {s.metrics.map((m) => (
+            <div class="flex items-center justify-between text-[12px]">
+              <span class="text-dim">{m.label}</span>
+              <span class="mono font-semibold" style={`color:${s.accent}`}>{m.value}</span>
+            </div>
+          ))}
+        </div>
+        <p class="text-[11px] text-dim mt-3 pt-3 border-t border-line leading-relaxed">
+          {i === 0 && <>Бесплатный старт: <a href="/vpn/turandot/" class="link">Turandot</a> — полностью бесплатный, выбор редакции. </>}
+          {s.note}
+        </p>
+      </div>
+    ))}
+  </div>
+  <p class="text-[11px] text-dim mt-2">
+    Пороги — справочные ориентиры methodology. Итоговый выбор зависит от вашего провайдера,
+    устройства и времени суток. Проверяйте историю измерений, а не лучший замер.
+  </p>
+</section>

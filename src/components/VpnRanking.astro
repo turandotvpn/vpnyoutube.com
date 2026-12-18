@@ -1,0 +1,152 @@
+---
+import { isDemo } from '../data/config';
+import { renderRanking, filterRows, sortRows, type RankRow } from '../lib/rank-render';
+import { demoRanking, demoServiceMetrics } from '../data/demo';
+import { serviceBySlug } from '../data/providers';
+import { partnerBySlug } from '../data/partners';
+import { locationById } from '../data/locations';
+
+interface Props {
+  rows?: RankRow[];
+}
+
+/** Строки рейтинга: лучший (по Ping) прогон каждого провайдера. */
+function buildRows(): RankRow[] {
+  return demoRanking().map((r) => {
+    const metrics = demoServiceMetrics(r.slug);
+    const best = metrics.reduce((a, b) => (b.ping < a.ping ? b : a), metrics[0]);
+    const loc = locationById[best.locationSlug];
+    return {
+      slug: r.slug,
+      name: r.name,
+      category: r.category,
+      country: loc ? `${loc.cityEn}` : '—',
+      ping: best.ping,
+      jitter: best.jitter,
+      loss: best.loss,
+      speed: best.speed,
+      availability: best.availability,
+      score: best.score,
+      priceFrom: r.priceFrom,
+      priceNorm: serviceBySlug[r.slug]?.priceNormRub ?? null,
+      free: r.free,
+      measuredAt: r.measuredAt,
+      own: !!partnerBySlug[r.slug]?.own,
+    };
+  });
+}
+
+const { rows = buildRows() } = Astro.props;
+// Сортировка по умолчанию — «Цена/качество»: 70% измерений + 30% цены.
+const initial = renderRanking(sortRows(filterRows(rows, 'all'), 'value'));
+const json = JSON.stringify(rows);
+
+// «Выбор редакции» — собственный бесплатный продукт сети.
+// Показатели берутся из общего тестового прогона, сортировка рейтинга не меняется.
+const editorsPickSlug = 'turandot';
+const editorsPick = rows.find((r) => r.slug === editorsPickSlug);
+const editorsPickName = editorsPick?.name ?? 'Turandot';
+---
+
+<section aria-labelledby="rank-heading">
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+    <div>
+      <h2 id="rank-heading" class="text-lg font-bold tracking-tight">Лучшие VPN для YouTube</h2>
+      <p class="text-[13px] text-muted mt-0.5 max-w-xl">
+        Рейтинг не сводится к одному Ping: учитываем стабильность (Jitter, Packet Loss),
+        доступность YouTube и скорость. {isDemo
+          ? <>Все значения — <span class="text-warn font-semibold">демо</span>.</>
+          : <>Показатели — <span class="text-warn font-semibold">тестовый прогон</span> данных при сборке сайта.</>}
+      </p>
+    </div>
+  </div>
+
+  <div class="card p-4 sm:p-5" id="rank-root"
+    data-rows={json}>
+    {/* Выбор редакции: редакционное размещение собственного продукта.
+        Показатели — из общего прогона, позиции других сервисов не изменяются. */}
+    {editorsPick && (
+      <a href={`/vpn/${editorsPick.slug}/`} class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-good/30 bg-good/[0.05] px-4 py-3 mb-4 hover:border-good/60 transition-colors">
+        <span class="chip chip-good shrink-0">Выбор редакции</span>
+        <span class="font-bold text-[15px]">{editorsPickName}</span>
+        <span class="chip chip-good !text-[9px] !px-1.5 !py-0">Полностью бесплатный</span>
+        <span class="mono text-[12px] text-muted hidden sm:inline">
+          ping <span class="text-good">{editorsPick.ping} мс</span> · доступность <span class="text-good">{editorsPick.availability}%</span> · рейтинг {editorsPick.score}/100
+        </span>
+        <span class="text-[10.5px] text-dim ml-auto">редакционный выбор создателей проекта · не влияет на позиции других сервисов →</span>
+      </a>
+    )}
+
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+      <div class="seg" id="rank-filter" role="group" aria-label="Фильтр сервисов">
+        <button type="button" data-filter="all" class="active">Все</button>
+        <button type="button" data-filter="vpn">VPN</button>
+        <button type="button" data-filter="proxy">Proxy</button>
+        <button type="button" data-filter="free">Бесплатные</button>
+        <button type="button" data-filter="paid">Платные</button>
+      </div>
+      <div class="seg ml-auto" id="rank-sort" role="group" aria-label="Сортировка">
+        <button type="button" data-sort="value" class="active">Цена/качество</button>
+        <button type="button" data-sort="rank">По рейтингу</button>
+        <button type="button" data-sort="ping">По Ping</button>
+        <button type="button" data-sort="speed">По скорости</button>
+        <button type="button" data-sort="stability">По стабильности</button>
+        <button type="button" data-sort="price">По цене</button>
+      </div>
+    </div>
+
+    <div id="rank-body" set:html={initial} />
+
+    <p class="text-[11px] text-dim mt-3">
+      «Страна теста» — локация с лучшим Ping. «Цена/качество» — 75% рейтинга качества
+      (измерения) + 25% оценки цены: полностью бесплатные сервисы получают максимум за цену.
+      «По рейтингу» — чистые измерения без учёта цены. Наличие в рейтинге — не рекомендация;
+      партнёрские размещения не влияют на позиции.
+    </p>
+  </div>
+</section>
+
+<script>
+  import { renderRanking, filterRows, sortRows, type RankRow, type RankFilter, type RankSort } from '../lib/rank-render';
+
+  const root = document.getElementById('rank-root');
+  if (root) {
+    const rows: RankRow[] = JSON.parse(root.dataset.rows!);
+    const body = document.getElementById('rank-body')!;
+    let filter: RankFilter = 'all';
+    let sort: RankSort = 'value';
+
+    const apply = () => {
+      const view = sortRows(filterRows(rows, filter), sort);
+      body.innerHTML = renderRanking(view);
+      // клики по заголовкам таблицы для сортировки
+      body.querySelectorAll('th.sortable').forEach((th) => {
+        (th as HTMLElement).onclick = () => {
+          const s = th.dataset.sort as RankSort;
+          sort = s;
+          document.querySelectorAll('#rank-sort button').forEach((b) =>
+            b.classList.toggle('active', b.dataset.sort === s));
+          apply();
+        };
+      });
+    };
+
+    document.querySelectorAll('#rank-filter button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#rank-filter button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        filter = btn.dataset.filter as RankFilter;
+        apply();
+      });
+    });
+    document.querySelectorAll('#rank-sort button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#rank-sort button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        sort = btn.dataset.sort as RankSort;
+        apply();
+      });
+    });
+    apply();
+  }
+</script>

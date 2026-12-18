@@ -1,0 +1,35 @@
+---
+import { availabilityQuality } from '../data/demo';
+import { isDemo } from '../data/config';
+
+interface Props {
+  values: number[]; // 30 дней, %
+  title?: string;
+}
+
+const { values, title = 'Доступность за 30 дней' } = Astro.props;
+const qColor: Record<string, string> = { good: '#00dd80', warn: '#ffb020', poor: '#ff7a1a', down: '#ff4757' };
+const avg = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+---
+
+<div class="card p-4">
+  <div class="flex items-center justify-between gap-2 mb-3">
+    <h3 class="text-sm font-bold tracking-tight">{title}</h3>
+    <p class="text-[11px] mono text-muted">
+      среднее <span class={availabilityQuality(avg) === 'good' ? 'text-good' : 'text-warn'}>{avg}%</span>
+      {isDemo && <span class="chip chip-demo !text-[8.5px] !px-1.5 !py-0.5 ml-1">Демо</span>}
+    </p>
+  </div>
+  <div class="flex items-end gap-[3px] h-12" role="img" aria-label={`Гистограмма доступности за 30 дней, среднее ${avg} процентов`}>
+    {values.map((v, i) => (
+      <span
+        class="flex-1 rounded-[2px] min-w-[2px]"
+        style={`height:${Math.max(12, (v / 100) * 100)}%;background:${qColor[availabilityQuality(v)]};opacity:${0.55 + (i / values.length) * 0.45}`}
+        title={`День ${i + 1}: ${v}%`}
+      ></span>
+    ))}
+  </div>
+  <div class="flex justify-between mt-1.5 text-[10px] mono text-dim">
+    <span>30 дней назад</span><span>сегодня</span>
+  </div>
+</div>

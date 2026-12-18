@@ -1,0 +1,64 @@
+---
+import { googleServices } from '../data/google-services';
+import { availabilityQuality } from '../data/demo';
+import { isDemo } from '../data/config';
+
+const qColor: Record<string, string> = { good: '#00dd80', warn: '#ffb020', poor: '#ff7a1a', down: '#ff4757' };
+---
+
+<section aria-labelledby="google-heading">
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+    <div>
+      <h2 id="google-heading" class="text-lg font-bold tracking-tight">Мониторинг сервисов Google</h2>
+      <p class="text-[13px] text-muted mt-0.5 max-w-2xl">
+        Разные типы проверок показаны раздельно: доступность страницы ≠ задержка DNS ≠ TLS ≠ воспроизведение видео.
+      </p>
+    </div>
+    {isDemo && <span class="chip chip-demo">Демо</span>}
+  </div>
+
+  <div class="card overflow-x-auto">
+    <table class="rank-table">
+      <thead><tr>
+        <th>Сервис</th>
+        <th>Что проверяем</th>
+        <th>Доступность</th>
+        <th title="Время разрешения доменного имени">DNS, мс</th>
+        <th title="Время установки TCP-соединения">TCP, мс</th>
+        <th title="Время TLS handshake">TLS, мс</th>
+        <th title="Время ответа HTTP (включая предыдущие этапы)">HTTP, мс</th>
+        <th title="Только для видео-зависимых эндпоинтов: время до первого кадра">Старт видео, мс</th>
+      </tr></thead>
+      <tbody>
+        {googleServices.map((s) => {
+          const q = availabilityQuality(s.availability);
+          return (
+            <tr>
+              <td>
+                <span class="font-semibold">{s.name}</span>
+                <span class="block mono text-[10.5px] text-dim mt-0.5">{s.endpoint}</span>
+              </td>
+              <td class="text-muted text-xs max-w-[230px] whitespace-normal" title={s.note}>{s.probeType}</td>
+              <td>
+                <span class="inline-flex items-center gap-1.5">
+                  <i class:list={['conn-dot', q]}></i>
+                  <span class="mono" style={`color:${qColor[q]}`}>{s.availability}%</span>
+                </span>
+              </td>
+              <td class="mono">{s.dnsMs}</td>
+              <td class="mono">{s.tcpMs}</td>
+              <td class="mono">{s.tlsMs}</td>
+              <td class="mono">{s.httpMs}</td>
+              <td class="mono">{s.videoStartMs ? `${s.videoStartMs}` : <span class="text-dim">—</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-[11px] text-dim mt-2">
+    YouTube использует CDN: результаты зависят от конкретного узла доставки видео.
+    Старт воспроизведения и скорость загрузки сегментов требуют отдельного теста —
+    доступность главной страницы youtube.com о них ничего не говорит.
+  </p>
+</section>

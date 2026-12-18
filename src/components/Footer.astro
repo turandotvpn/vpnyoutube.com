@@ -1,0 +1,49 @@
+---
+import { isDemo } from '../data/config';
+
+const year = 2026;
+---
+
+<footer class="border-t border-line bg-surface/40">
+  <div class="mx-auto max-w-6xl px-4 sm:px-6 py-10 grid gap-8 sm:grid-cols-3">
+    <div>
+      <div class="flex items-center gap-2 mb-3">
+        <span class="grid h-6 w-6 place-items-center rounded-md bg-yt">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="white" aria-hidden="true"><path d="M2 4.2v7.6c0 .8.9 1.3 1.6.9l6.2-3.8c.7-.4.7-1.4 0-1.8L3.6 3.3C2.9 2.9 2 3.4 2 4.2Z"/></svg>
+        </span>
+        <span class="text-sm font-extrabold tracking-tight">VPN<span class="text-yt">YouTube</span></span>
+      </div>
+      <p class="text-xs leading-relaxed text-muted max-w-xs">
+        Независимый мониторинг качества соединения с YouTube через VPN и прокси.
+        Не верь обещаниям VPN-сервисов — смотри на измерения.
+      </p>
+    </div>
+    <div>
+      <p class="text-[10px] font-bold uppercase tracking-widest text-dim mb-3">Разделы</p>
+      <nav class="flex flex-col gap-2 text-sm">
+        <a href="/" class="text-muted hover:text-txt">Мониторинг</a>
+        <a href="/vpn/" class="text-muted hover:text-txt">VPN-сервисы</a>
+        <a href="/countries/" class="text-muted hover:text-txt">Страны</a>
+        <a href="/info/" class="text-muted hover:text-txt">Информация</a>
+        <a href="/methodology/" class="text-muted hover:text-txt">Методология</a>
+      </nav>
+    </div>
+    <div>
+      <p class="text-[10px] font-bold uppercase tracking-widest text-dim mb-3">Честность данных</p>
+      <p class="text-xs leading-relaxed text-muted">
+        Сайт работает на {isDemo
+          ? <><span class="text-warn font-semibold">демонстрационных данных</span>: сетевые показатели — синтетические примеры</>
+          : <><span class="text-warn font-semibold">тестовом прогоне данных</span>: показатели сгенерированы при сборке для проверки интерфейса</>}.
+        Цены взяты с официальных страниц тарифов провайдеров (ноябрь 2026). Наличие сервиса
+        в каталоге — не рекомендация и не признак качества. Партнёрские (рекламные)
+        размещения помечены и не влияют на измерения и позиции в рейтинге.
+      </p>
+    </div>
+  </div>
+  <div class="border-t border-line/60">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex flex-wrap gap-x-6 gap-y-2 items-center justify-between">
+      <p class="text-[11px] text-dim">© {year} vpnyoutube.com — независимый проект, не связан с Google и VPN-провайдерами</p>
+      <p class="text-[11px] mono text-dim">YouTube™ — товарный знак Google LLC</p>
+    </div>
+  </div>
+</footer>

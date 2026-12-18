@@ -1,0 +1,18 @@
+---
+import type { Quality } from '../data/types';
+import { qualityLabel } from '../data/demo';
+
+interface Props {
+  q: Quality;
+  label?: boolean;
+  size?: 'sm' | 'md';
+}
+
+const { q, label = false, size = 'sm' } = Astro.props;
+const text = qualityLabel[q];
+---
+
+<span class="inline-flex items-center gap-1.5 whitespace-nowrap" title={text}>
+  <i class:list={['conn-dot', q]}></i>
+  {label && <span class="text-[11.5px] text-muted">{text}</span>}
+</span>

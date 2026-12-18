@@ -1,0 +1,60 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro';
+import DataBanner from '../../components/DataBanner.astro';
+import { countries, locationsByCountry } from '../../data/locations';
+import { demoLocation, pingQuality, availabilityQuality } from '../../data/demo';
+
+const rows = countries
+  .map((c) => {
+    const locs = locationsByCountry(c.slug).map(demoLocation);
+    const best = locs.reduce((a, b) => (b.ping < a.ping ? b : a));
+    const avg = locs.reduce((s, l) => s + l.ping, 0) / locs.length;
+    return { c, locs, best, avg: Math.round(avg) };
+  })
+  .sort((a, b) => a.avg - b.avg);
+
+const numColor: Record<string, string> = { good: 'text-good', warn: 'text-warn', poor: 'text-poor', down: 'text-down' };
+---
+
+<PageLayout
+  title="Страны — качество соединения с YouTube по локациям VPN | VPNYouTube"
+  description="Качество соединения с YouTube из разных стран и локаций VPN-выхода: Ping, Jitter, Packet Loss, скорость и доступность. Выбирайте страну для подключения по данным, а не по обещаниям."
+>
+  <section class="pt-10 pb-6">
+    <p class="text-[11px] mono text-dim mb-2">ГЕОГРАФИЯ · {countries.length} СТРАН · {rows.reduce((a, r) => a + r.locs.length, 0)} ЛОКАЦИЙ</p>
+    <h1 class="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em]">Страны</h1>
+    <p class="mt-3 text-[14px] text-muted max-w-2xl leading-relaxed">
+      Через какую страну лучше подключаться — зависит не только от географии, но и от конкретного
+      сервера провайдера и маршрута до YouTube CDN. Сортировка по среднему Ping.
+    </p>
+  </section>
+
+  <div class="mb-6">
+    <DataBanner compact />
+  </div>
+
+  <div class="card overflow-x-auto mb-8">
+    <table class="rank-table">
+      <thead><tr>
+        <th>Страна</th><th>Локации</th><th>Лучший Ping</th><th>Средний Ping</th>
+        <th>Доступность YT</th><th>Скорость</th>
+      </tr></thead>
+      <tbody>
+        {rows.map(({ c, locs, best, avg }) => (
+          <tr>
+            <td>
+              <a href={`/countries/${c.slug}/`} class="flex items-center gap-2 font-semibold hover:text-cyan">
+                <span class="text-base">{c.flag}</span>{c.name}
+              </a>
+            </td>
+            <td class="mono text-muted text-xs">{locs.map((l) => l.city).join(', ')}</td>
+            <td><span class:list={['conn-dot', pingQuality(best.ping)]}></span> <span class:list={['mono', numColor[pingQuality(best.ping)]]}>{best.ping} мс</span></td>
+            <td class="mono text-muted">{avg} мс</td>
+            <td><span class:list={['conn-dot', availabilityQuality(best.availability)]}></span> <span class="mono">{best.availability}%</span></td>
+            <td class="mono text-muted">{best.speed} Мбит/с</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</PageLayout>

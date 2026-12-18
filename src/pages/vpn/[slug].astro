@@ -1,0 +1,273 @@
+---
+import PageLayout from '../../layouts/PageLayout.astro';
+import StatCard from '../../components/StatCard.astro';
+import LineChart from '../../components/LineChart.astro';
+import AvailabilityBars from '../../components/AvailabilityBars.astro';
+import DataBanner from '../../components/DataBanner.astro';
+import { services, demoMeasuredSlugs } from '../../data/providers';
+import { partnerBySlug } from '../../data/partners';
+import { demoServiceMetrics, demoPingSeries, demoAvailabilitySeries, pingQuality, jitterQuality, lossQuality, speedQuality, availabilityQuality, qualityLabel } from '../../data/demo';
+import { isDemo } from '../../data/config';
+import { locationById, countryBySlug } from '../../data/locations';
+
+export async function getStaticPaths() {
+  return services.map((s) => ({ params: { slug: s.slug }, props: { service: s } }));
+}
+
+const { service } = Astro.props;
+const partner = partnerBySlug[service.slug];
+const measured = isDemo ? demoMeasuredSlugs.includes(service.slug) : true;
+const metrics = measured ? demoServiceMetrics(service.slug) : [];
+const best = metrics.length ? metrics.reduce((a, b) => (b.ping < a.ping ? b : a)) : null;
+const avg = metrics.length
+  ? {
+      ping: Math.round(metrics.reduce((s, m) => s + m.ping, 0) / metrics.length),
+      jitter: Math.round(metrics.reduce((s, m) => s + m.jitter, 0) * 10 / metrics.length) / 10,
+      loss: Math.round(metrics.reduce((s, m) => s + m.loss, 0) * 10 / metrics.length) / 10,
+      speed: Math.round(metrics.reduce((s, m) => s + m.speed, 0) / metrics.length),
+      avail: Math.round(metrics.reduce((s, m) => s + m.availability, 0) * 10 / metrics.length) / 10,
+    }
+  : null;
+
+const periods = [
+  { key: '24h', label: '24 часа' },
+  { key: '7d', label: '7 дней' },
+  { key: '30d', label: '30 дней' },
+];
+
+const chartSeries = measured && best
+  ? [
+      {
+        name: `Ping · ${locationById[best.locationSlug].cityEn}`,
+        color: '#ff0033',
+        points: Object.fromEntries(periods.map((p) => [p.key, demoPingSeries(service.slug, best.locationSlug, p.key as any).map((pt) => [pt.t, pt.v] as [number, number])])),
+      },
+    ]
+  : [];
+
+const availBars = measured && best ? demoAvailabilitySeries(service.slug, best.locationSlug) : [];
+
+// Сравнение 4 лучших локаций (по Ping) на одном графике
+const LOC_COLORS = ['#ff0033', '#38bdf8', '#ffb020', '#00dd80'];
+const compareSeries = measured
+  ? [...metrics]
+      .sort((a, b) => a.ping - b.ping)
+      .slice(0, 4)
+      .map((m, i) => ({
+        name: locationById[m.locationSlug]?.cityEn ?? m.locationSlug,
+        color: LOC_COLORS[i],
+        points: Object.fromEntries(
+          periods.map((p) => [
+            p.key,
+            demoPingSeries(service.slug, m.locationSlug, p.key as any).map((pt) => [pt.t, pt.v] as [number, number]),
+          ])
+        ),
+      }))
+  : [];
+
+const q = (v: number | null, f: (x: number) => string) => (v == null ? 'none' : f(v));
+const numColor: Record<string, string> = { good: 'text-good', warn: 'text-warn', poor: 'text-poor', down: 'text-down', none: 'text-dim' };
+---
+
+<PageLayout
+  title={`${service.name} — качество соединения с YouTube, тарифы и цены | VPNYouTube`}
+  description={`${service.name}: ${measured ? 'показатели Ping, Jitter, Packet Loss и доступности YouTube по локациям' : 'измерений пока нет — справочник'}. Цены с официальной страницы тарифов, ${service.tariffs.length} тариф(ов).`}
+>
+  <section class="pt-10 pb-6">
+    <nav class="text-[12px] text-dim mb-4 flex items-center gap-1.5" aria-label="Хлебные крошки">
+      <a href="/" class="hover:text-muted">Мониторинг</a><span>/</span>
+      <a href="/vpn/" class="hover:text-muted">VPN-сервисы</a><span>/</span>
+      <span class="text-muted">{service.name}</span>
+    </nav>
+
+    <div class="flex flex-wrap items-start gap-4">
+      <div class="grid h-14 w-14 place-items-center rounded-xl bg-surface2 border border-line text-[17px] font-extrabold text-cyan shrink-0">
+        {service.name.slice(0, 2).toUpperCase()}
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <h1 class="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.015em]">{service.name}</h1>
+          <span class="chip">{service.category}</span>
+          {service.hasFreeTier && <span class="chip chip-good">Free-тариф</span>}
+          {measured ? <span class="chip chip-demo">Тестовые измерения</span> : <span class="chip">Измерений нет</span>}
+          {partner && (partner.own
+            ? <span class="chip chip-good">Наш проект</span>
+            : <span class="chip chip-demo border-warn/30 text-warn">Партнёр проекта · реклама</span>)}
+        </div>
+        <p class="mono text-[12px] text-dim">{service.domains.join(' · ')}</p>
+      </div>
+      {partner ? (
+        <div class="flex flex-col items-end gap-1.5">
+          <a
+            href={partner.affiliateUrl}
+            rel={partner.own ? 'noopener' : 'nofollow sponsored noopener'}
+            target="_blank"
+            class:list={[
+              'px-4 py-2.5 rounded-lg text-[13px] font-bold transition-[filter] hover:brightness-110 flex items-center gap-2',
+              partner.own ? 'bg-good text-bg' : 'bg-yt text-bg',
+            ]}
+          >
+            {partner.ctaLabel}
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13 13 3M6 3h7v7"/></svg>
+          </a>
+          <p class="text-[10px] text-dim flex items-center gap-1">
+            {partner.own ? (
+              <>продукт сети vpnyoutube · <a href={service.website} rel="noopener" target="_blank" class="hover:text-muted">Telegram-бот</a></>
+            ) : (
+              <><span class="chip chip-demo !text-[8.5px] !px-1.5 !py-0 border-warn/30 text-warn">Реклама</span> партнёрская ссылка · <a href={service.website} rel="noopener nofollow" target="_blank" class="hover:text-muted">официальный сайт</a></>
+            )}
+          </p>
+        </div>
+      ) : (
+        <a
+          href={service.website}
+          rel="noopener nofollow"
+          target="_blank"
+          class="card px-4 py-2.5 text-[13px] font-semibold hover:border-cyan/50 transition-colors flex items-center gap-2"
+        >
+          Официальный сайт
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13 13 3M6 3h7v7"/></svg>
+        </a>
+      )}
+    </div>
+  </section>
+
+  <div class="mb-6">
+    <DataBanner compact />
+  </div>
+
+  {measured && avg && best ? (
+    <>
+      <!-- Текущие показатели -->
+      <section class="mb-6" aria-label="Текущие показатели">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <StatCard label="Ping (среднее)" value={String(avg.ping)} unit="мс" tone={pingQuality(avg.ping) === 'good' ? 'good' : 'warn'} hint={`лучший: ${best.ping} мс · ${locationById[best.locationSlug].cityEn}`} />
+          <StatCard label="Jitter" value={String(avg.jitter)} unit="мс" tone={jitterQuality(avg.jitter) === 'good' ? 'good' : 'warn'} hint={qualityLabel[jitterQuality(avg.jitter)]} />
+          <StatCard label="Packet Loss" value={String(avg.loss)} unit="%" tone={lossQuality(avg.loss) === 'good' ? 'good' : 'warn'} hint={qualityLabel[lossQuality(avg.loss)]} />
+          <StatCard label="Скорость" value={String(avg.speed)} unit="Мбит/с" tone={speedQuality(avg.speed) === 'good' ? 'good' : 'cyan'} hint={qualityLabel[speedQuality(avg.speed)]} />
+          <StatCard label="Доступность YouTube" value={String(avg.avail)} unit="%" tone={availabilityQuality(avg.avail) === 'good' ? 'good' : 'warn'} hint={qualityLabel[availabilityQuality(avg.avail)]} />
+        </div>
+      </section>
+
+      <!-- Графики -->
+      <section class="grid gap-3 lg:grid-cols-2 mb-3" aria-label="История измерений">
+        <LineChart title="История Ping" metric="Ping" unit="мс" periods={periods} series={chartSeries} bands={{ good: 60, warn: 100 }} />
+        <AvailabilityBars values={availBars} title="История доступности YouTube" />
+      </section>
+
+      {compareSeries.length > 1 && (
+        <section class="mb-6" aria-label="Сравнение локаций">
+          <LineChart title="Сравнение локаций · Ping" metric="Ping" unit="мс" periods={periods} series={compareSeries} bands={{ good: 60, warn: 100 }} demoNote={false} />
+        </section>
+      )}
+
+      <!-- Локации -->
+      <section class="mb-6" aria-label="Локации и измерения">
+        <h2 class="text-lg font-bold tracking-tight mb-1">Локации и измерения</h2>
+        <p class="text-[13px] text-muted mb-4">Каждая строка — отдельная проба через конкретную локацию выхода.</p>
+        <div class="card overflow-x-auto">
+          <table class="rank-table">
+            <thead><tr>
+              <th>Локация</th><th>Страна</th><th>Ping</th><th>Jitter</th>
+              <th>Packet Loss</th><th>Скорость</th><th>Доступность YT</th><th>Тип пробы</th><th>Измерено</th>
+            </tr></thead>
+            <tbody>
+              {metrics.sort((a, b) => a.ping - b.ping).map((m) => {
+                const loc = locationById[m.locationSlug];
+                return (
+                  <tr>
+                    <td class="font-semibold">{loc.cityEn}</td>
+                    <td><a href={`/countries/${loc.countrySlug}/`} class="text-muted hover:text-cyan">{countryBySlug[loc.countrySlug].name}</a></td>
+                    <td><span class:list={['conn-dot', pingQuality(m.ping)]}></span> <span class:list={['mono', numColor[q(m.ping, pingQuality)]]}>{m.ping} мс</span></td>
+                    <td class:list={['mono', numColor[q(m.jitter, jitterQuality)]]}>{m.jitter} мс</td>
+                    <td class:list={['mono', numColor[q(m.loss, lossQuality)]]}>{m.loss}%</td>
+                    <td class:list={['mono', numColor[q(m.speed, speedQuality)]]}>{m.speed} Мбит/с</td>
+                    <td><span class:list={['conn-dot', availabilityQuality(m.availability)]}></span> <span class:list={['mono', numColor[q(m.availability, availabilityQuality)]]}>{m.availability}%</span></td>
+                    <td class="text-xs text-dim">{loc.probe === 'vpn' ? 'VPN-проба' : loc.probe === 'regional' ? 'Региональный узел' : 'Сообщество'}</td>
+                    <td class="mono text-xs text-dim">{m.measuredAt.slice(11, 16)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  ) : (
+    <!-- Empty state: измерений нет -->
+    <section class="mb-6">
+      <div class="card p-8 sm:p-12 text-center">
+        <div class="mx-auto w-12 h-12 rounded-xl bg-surface2 border border-line grid place-items-center mb-4">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5c6478" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+        </div>
+        <h2 class="text-lg font-bold mb-1.5">Измерений пока нет</h2>
+        <p class="text-[13px] text-muted max-w-md mx-auto leading-relaxed">
+          Сервис есть в каталоге, но к нему ещё не подключена измерительная проба.
+          Мы не придумываем показатели: Ping, Jitter и доступность YouTube появятся здесь
+          только после реальных тестов.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-2 justify-center">
+          <a href="/vpn/" class="card px-4 py-2 text-[13px] font-semibold hover:border-cyan/50 transition-colors">← Все сервисы</a>
+          <a href="/methodology/" class="card px-4 py-2 text-[13px] font-semibold hover:border-cyan/50 transition-colors">Как мы измеряем</a>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- Тарифы -->
+  <section class="mb-6" aria-label="Тарифы и стоимость">
+    <h2 class="text-lg font-bold tracking-tight mb-1">Тарифы и стоимость</h2>
+    <p class="text-[13px] text-muted mb-4">
+      Данные с официальных страниц тарифов. Формулировки сохранены как у источника.
+    </p>
+    <div class="card overflow-x-auto">
+      <table class="rank-table">
+        <thead><tr><th>Тариф</th><th>Цена (формулировка источника)</th></tr></thead>
+        <tbody>
+          {service.tariffs.map((t) => (
+            <tr><td class="font-semibold">{t.name}</td><td class="mono text-muted whitespace-normal">{t.price}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {service.priceNote && <p class="text-[11.5px] text-warn/80 mt-2">⚠ {service.priceNote}</p>}
+  </section>
+
+  <!-- Справочная информация -->
+  <section class="grid gap-3 sm:grid-cols-2 mb-6">
+    <div class="card p-4">
+      <h3 class="text-sm font-bold mb-3">Технические данные</h3>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-[13px]">
+        <dt class="text-dim">Категория</dt><dd>{service.category}</dd>
+        <dt class="text-dim">Тип подключения</dt><dd class={service.connectionType === 'Нет данных' ? 'text-dim' : ''}>{service.connectionType}</dd>
+        <dt class="text-dim">Домены бренда</dt><dd class="mono text-[12px]">{service.domains.join(', ')}</dd>
+        <dt class="text-dim">Бесплатный тариф</dt><dd>{service.hasFreeTier ? 'да (по данным страницы тарифов)' : 'нет'}</dd>
+      </dl>
+    </div>
+    <div class="card p-4">
+      <h3 class="text-sm font-bold mb-3">Заявления провайдера</h3>
+      {service.vendorClaims?.length ? (
+        <ul class="flex flex-col gap-2 text-[13px] text-muted list-none">
+          {service.vendorClaims.map((c) => <li class="flex gap-2"><span class="text-dim">·</span>{c}</li>)}
+        </ul>
+      ) : (
+        <p class="text-[13px] text-dim">Заявлений о характеристиках на странице тарифов нет.</p>
+      )}
+      <p class="text-[11px] text-dim mt-3 pt-3 border-t border-line/70">
+        Это маркетинговые заявления с сайта сервиса, не подтверждённые измерениями.
+      </p>
+    </div>
+  </section>
+
+  <!-- Источники -->
+  <section class="mb-4">
+    <h3 class="text-[11px] font-bold uppercase tracking-widest text-dim mb-3">Источники цен</h3>
+    <div class="flex flex-wrap gap-2">
+      {service.sources.map((src) => (
+        <a href={src.url} rel="noopener nofollow" target="_blank" class="card px-3 py-2 text-[12px] mono hover:border-cyan/40 transition-colors">
+          {src.domain} <span class="text-dim">· спарсено {src.parsed}</span>
+        </a>
+      ))}
+    </div>
+  </section>
+</PageLayout>
